@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JAL FOP &amp; Life Status ポイント シミュレーター</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <div class="container">
+        <div class="title-row">
+            <h2>JAL FOP &amp; Life Status シミュレーター</h2>
+            <div class="header-badges">
+                <span id="saveStatus" class="save-badge">自動保存ON</span>
+                <button type="button" class="config-btn" onclick="toggleFirebaseSetupPanel()">⚙️ クラウド設定</button>
+            </div>
+        </div>
+
+        <!-- 認証・クラウド永久保存ステータスバー -->
+        <div class="auth-bar">
+            <div id="authProtocolWarn" class="protocol-warn" style="display: none;">
+                ⚠️ 現在ローカルファイル（<code>file://</code>）で開いているためログイン機能は制限されます。<code>http://localhost:8080</code> または公開URLから開くとGoogleログイン・クラウド同期が利用できます。
+            </div>
+
+            <!-- Firebase未設定時の案内 -->
+            <div id="authNotConfiguredView" class="auth-row">
+                <span class="auth-status-text">💾 現在：ブラウザ内保存モード（Firebaseを設定するとログイン＆クラウド永久保存が有効になります）</span>
+                <div class="auth-actions">
+                    <button type="button" class="auth-primary-btn" onclick="toggleFirebaseSetupPanel()">Firebaseを接続する</button>
+                    <button type="button" class="quick-btn" onclick="exportBackupJson()">📥 JSON保存</button>
+                    <button type="button" class="quick-btn" onclick="triggerImportJson()">📤 JSON読込</button>
+                </div>
+            </div>
+
+            <!-- Firebase設定済み・未ログイン時 -->
+            <div id="authSignedOutView" class="auth-signed-out" style="display: none;">
+                <div class="auth-row">
+                    <span class="auth-status-text">🔒 ログインするとデータをクラウドに永久保存・スマホと同期できます</span>
+                    <div class="auth-actions">
+                        <button type="button" class="google-login-btn" onclick="loginWithGoogle()">G Googleでログイン</button>
+                        <button type="button" class="quick-btn" onclick="toggleEmailAuthForm()">✉️ メールでログイン/登録</button>
+                        <button type="button" class="quick-btn" onclick="exportBackupJson()">📥 JSON保存</button>
+                        <button type="button" class="quick-btn" onclick="triggerImportJson()">📤 JSON読込</button>
+                    </div>
+                </div>
+
+                <!-- メール＆パスワード認証フォーム -->
+                <div id="emailAuthForm" class="email-auth-box" style="display: none;">
+                    <div class="form-row" style="margin-bottom: 8px;">
+                        <input type="email" id="authEmailInput" placeholder="メールアドレス">
+                        <input type="password" id="authPasswordInput" placeholder="パスワード（6文字以上）">
+                    </div>
+                    <div class="email-auth-actions">
+                        <button type="button" class="apply-miles-btn" onclick="loginWithEmail()">ログイン</button>
+                        <button type="button" class="quick-btn" onclick="registerWithEmail()">新規アカウント作成</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ログイン中 -->
+            <div id="authSignedInView" class="auth-row" style="display: none;">
+                <span class="auth-status-text signed-in-text">
+                    ☁️ クラウド永久保存中：<strong id="currentUserEmail"></strong>
+                </span>
+                <div class="auth-actions">
+                    <button type="button" class="quick-btn" onclick="exportBackupJson()">📥 バックアップ保存</button>
+                    <button type="button" class="quick-btn" onclick="triggerImportJson()">📤 JSON読込</button>
+                    <button type="button" class="clear-btn" onclick="logoutFirebase()">ログアウト</button>
+                </div>
+            </div>
+
+            <div id="authErrorMsg" class="auth-error" style="display: none;"></div>
+            <input type="file" id="importJsonFileInput" accept=".json,application/json" style="display: none;">
+        </div>
+
+        <!-- Firebase接続設定パネル（コンソールのfirebaseConfigをそのまま貼り付け可能） -->
+        <div id="firebaseSetupPanel" class="firebase-setup-box" style="display: none;">
+            <div class="helper-title">⚙️ Firebase クラウド接続設定</div>
+            <p class="setup-desc">
+                <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase コンソール</a> でプロジェクトを作成し、ウェブアプリ登録時に表示される <code>firebaseConfig = { ... }</code> のコードをそのまま下に貼り付けて「接続を保存」を押してください。（または <code>firebase-config.js</code> に直接記入してもOKです）
+            </p>
+            <textarea id="firebaseConfigTextarea" rows="7" placeholder='apiKey: "AIza...",&#10;authDomain: "your-project.firebaseapp.com",&#10;projectId: "your-project",&#10;appId: "1:123456:web:abcdef"'></textarea>
+            <div class="setup-actions">
+                <button type="button" class="apply-miles-btn" onclick="saveFirebaseConfigFromUI()">接続を保存して有効化</button>
+                <button type="button" class="clear-btn" onclick="toggleFirebaseSetupPanel()">閉じる</button>
+            </div>
+        </div>
+
+        <div class="note">
+            <strong>※ポイント計算・保存ルール:</strong><br>
+            ・<strong>FLY ON ポイント (FOP)</strong>：年ごとに分けて自動保存・集計（搭乗分＋初回搭乗ボーナス等の搭乗以外FOPも合算）。<br>
+            ・<strong>Life Status ポイント (LSP)</strong>：フライト搭乗＋JALカード月別獲得マイル（2,000マイル＝5 pt・端数翌月/翌年繰越）＋各種サービスの生涯累計を計算します。
+        </div>
+
+        <!-- 年ごとの切り替え・保存タブ -->
+        <div class="year-section">
+            <div class="year-header">
+                <span class="year-title">対象年を選択（年ごとに自動保存）</span>
+                <div class="year-add-box">
+                    <input type="number" id="newYearInput" placeholder="例: 2028" min="2000" max="2100">
+                    <button type="button" class="year-add-btn" onclick="addYear()">＋ 年を追加</button>
+                </div>
+            </div>
+            <div id="yearTabs" class="year-tabs">
+                <!-- 年タブがここに描画されます -->
+            </div>
+        </div>
+
+        <!-- 入力モード切り替えタブ（フライト搭乗 / 搭乗以外のLSP・FOP） -->
+        <div class="mode-tabs">
+            <button type="button" id="modeFlightBtn" class="mode-tab active" onclick="switchInputMode('flight')">
+                ✈️ フライト搭乗から計算・追加
+            </button>
+            <button type="button" id="modeOtherBtn" class="mode-tab" onclick="switchInputMode('other')">
+                💳 搭乗以外の LSP・FOP を入力
+            </button>
+        </div>
+
+        <!-- ==================== モード1：フライト搭乗入力 ==================== -->
+        <div id="flightInputPanel" class="input-panel">
+            <!-- 路線検索・選択 -->
+            <div class="form-group">
+                <label for="routeSearch">路線を検索・選択（選ぶと自動でマイル・倍率が反映されます）</label>
+                <input type="text" id="routeSearch" class="search-input" placeholder="🔍 空港名や都市名で絞り込み（例：那覇、石垣、宮崎、シンガポール）">
+                <select id="routeSelect"></select>
+            </div>
+
+            <!-- 区間マイル ＆ 搭乗回数 -->
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="baseMiles">片道 区間基本マイル</label>
+                    <input type="number" id="baseMiles" value="984" min="0">
+                </div>
+                <div class="form-group">
+                    <label for="tripCount">搭乗回数（片道=1 / 往復=2）</label>
+                    <div class="trip-controls">
+                        <input type="number" id="tripCount" value="1" min="1" max="999">
+                        <button type="button" class="quick-btn" onclick="setTripCount(1)">片道</button>
+                        <button type="button" class="quick-btn" onclick="setTripCount(2)">往復</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 利用運賃・積算率（JALカードスカイメイト対応） -->
+            <div class="form-group">
+                <label for="accRate">利用運賃・搭乗クラス（選ぶと積算率・搭乗ボーナスFOPを自動設定）</label>
+                <select id="accRate">
+                    <optgroup label="国内線：JALカードスカイメイト / スカイメイト（ボーナス 0 FOP）">
+                        <option value="skymate_y" data-rate="0.5" data-bonus="0" data-short="スカイメイト(普通50%)">50%：JALカードスカイメイト / スカイメイト（普通席）</option>
+                        <option value="skymate_j" data-rate="0.6" data-bonus="0" data-short="スカイメイト(J 60%)">60%：JALカードスカイメイト / スカイメイト（クラスJ）</option>
+                        <option value="skymate_f" data-rate="1.0" data-bonus="0" data-short="スカイメイト(F 100%)">100%：JALカードスカイメイト / スカイメイト（ファーストクラス）</option>
+                    </optgroup>
+                    <optgroup label="国内線：スペシャルセイバー・乗継・プロモーション（ボーナス 0 FOP）">
+                        <option value="sp_saver_y" data-rate="0.75" data-bonus="0" data-short="SPセイバー(普通75%)" selected>75%：スペシャルセイバー（普通席）</option>
+                        <option value="sp_saver_j" data-rate="0.85" data-bonus="0" data-short="SPセイバー(J 85%)">85%：スペシャルセイバー（クラスJ）</option>
+                        <option value="sp_saver_f" data-rate="1.25" data-bonus="0" data-short="SPセイバー(F 125%)">125%：スペシャルセイバー（ファーストクラス）</option>
+                    </optgroup>
+                    <optgroup label="国内線：セイバー（ボーナス +200 FOP）">
+                        <option value="saver_y" data-rate="0.75" data-bonus="200" data-short="セイバー(普通75%)">75%：セイバー（普通席 / +200 FOP）</option>
+                        <option value="saver_j" data-rate="0.85" data-bonus="200" data-short="セイバー(J 85%)">85%：セイバー（クラスJ / +200 FOP）</option>
+                        <option value="saver_f" data-rate="1.25" data-bonus="200" data-short="セイバー(F 125%)">125%：セイバー（ファーストクラス / +200 FOP）</option>
+                    </optgroup>
+                    <optgroup label="国内線：フレックス・株主割引・往復セイバー（ボーナス +400 FOP）">
+                        <option value="flex_y" data-rate="1.0" data-bonus="400" data-short="フレックス等(普通100%)">100%：フレックス・株主割引・往復セイバー（普通席 / +400 FOP）</option>
+                        <option value="flex_j" data-rate="1.1" data-bonus="400" data-short="フレックス等(J 110%)">110%：フレックス・株主割引・往復セイバー（クラスJ / +400 FOP）</option>
+                        <option value="flex_f" data-rate="1.5" data-bonus="400" data-short="フレックス等(F 150%)">150%：フレックス・株主割引・往復セイバー（ファースト / +400 FOP）</option>
+                    </optgroup>
+                    <optgroup label="国内線：パッケージツアー（ボーナス 0 FOP）">
+                        <option value="tour_y" data-rate="0.5" data-bonus="0" data-short="ツアー運賃(50%)">50%：個人包括旅行運賃・パッケージツアー</option>
+                    </optgroup>
+                    <optgroup label="国際線：予約クラス別">
+                        <option value="intl_150" data-rate="1.5" data-bonus="400" data-short="国際F(150%)">150%：国際線 ファーストクラス（F・A / +400 FOP）</option>
+                        <option value="intl_125" data-rate="1.25" data-bonus="400" data-short="国際C(125%)">125%：国際線 ビジネスクラス（J・C・D・X・I / +400 FOP）</option>
+                        <option value="intl_100" data-rate="1.0" data-bonus="400" data-short="国際PY/Y(100%)">100%：国際線 プレエコ W・E / エコノミー Y（+400 FOP）</option>
+                        <option value="intl_70" data-rate="0.7" data-bonus="0" data-short="国際C/PY/Y(70%)">70%：国際線 ビジネス R / プレエコ P / エコノミー B・H・K</option>
+                        <option value="intl_50" data-rate="0.5" data-bonus="0" data-short="国際Y(50%)">50%：国際線 エコノミー（M・L・V・S）</option>
+                        <option value="intl_30" data-rate="0.3" data-bonus="0" data-short="国際Y(30%)">30%：国際線 エコノミー割引（Q・N・O・Z）</option>
+                    </optgroup>
+                </select>
+            </div>
+
+            <!-- 路線倍率 & 搭乗ボーナス -->
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="routeMultiplier">路線区分（FOP換算率）</label>
+                    <select id="routeMultiplier">
+                        <option value="2" selected>国内線（FOP 2倍 / 1搭乗 5 LSP）</option>
+                        <option value="1.5">国際線：アジア・オセアニア（FOP 1.5倍）</option>
+                        <option value="1">国際線：ハワイ・欧米・その他（FOP 1倍）</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="bonusFop">搭乗ボーナス FOP（手動変更も可）</label>
+                    <select id="bonusFop">
+                        <option value="400">400 FOP（フレックス・株主割引・往復セイバー等）</option>
+                        <option value="200">200 FOP（セイバー等）</option>
+                        <option value="0" selected>0 FOP（スカイメイト・SPセイバー・ツアー等）</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- リアルタイム自動反映プレビュー -->
+            <div class="preview-card">
+                <div class="preview-header">
+                    <span class="preview-badge">自動試算プレビュー</span>
+                    <span id="previewRouteName" class="preview-route">羽田 ⇔ 那覇（片道・1搭乗）</span>
+                </div>
+                <div class="preview-grid">
+                    <div class="preview-item">
+                        <span class="preview-label">区間マイル</span>
+                        <span class="preview-value"><strong id="previewBaseMiles">984</strong> マイル</span>
+                    </div>
+                    <div class="preview-item">
+                        <span class="preview-label">獲得フライトマイル</span>
+                        <span class="preview-value"><strong id="previewFlightMiles">738</strong> マイル</span>
+                    </div>
+                    <div class="preview-item highlight-fop">
+                        <span class="preview-label">獲得 FOP</span>
+                        <span class="preview-value"><strong id="previewFop">1,476</strong> FOP</span>
+                    </div>
+                    <div class="preview-item highlight-lsp">
+                        <span class="preview-label">獲得 LSP</span>
+                        <span class="preview-value"><strong id="previewLsp">5</strong> pt</span>
+                        <span id="previewLspSub" class="preview-sub"></span>
+                    </div>
+                </div>
+            </div>
+
+            <button id="addFlightBtn" class="add-btn" onclick="addFlight()">＋ フライトを 2026年のリストに追加</button>
+        </div>
+
+        <!-- ==================== モード2：搭乗以外のLSP・FOP入力 ==================== -->
+        <div id="otherInputPanel" class="input-panel" style="display: none;">
+            <div class="form-group">
+                <label for="otherPreset">サービス・ボーナス種別を選択</label>
+                <select id="otherPreset">
+                    <optgroup label="Life Status ポイント：決済・ショッピング">
+                        <option value="jalcard_shop" selected>JALカード ショッピングマイル（1月〜12月 月別入力 / 2,000マイル＝5 LSP）</option>
+                        <option value="jalpay_use">JAL Pay 決済（400マイル＝1 LSP）</option>
+                        <option value="jalpay_charge">JAL Pay JALカードチャージ（月1 LSP）</option>
+                        <option value="jalmall">JAL Mall ショッピング（100マイル＝1 LSP）</option>
+                    </optgroup>
+                    <optgroup label="FLY ON ポイント：搭乗以外のボーナスFOP">
+                        <option value="jalcard_first_fop">JALカード 初回搭乗 FLY ON ポイントボーナス（+5,000 FOP）</option>
+                        <option value="campaign_fop">キャンペーン・その他ボーナス FOP（手入力）</option>
+                    </optgroup>
+                    <optgroup label="Life Status ポイント：日常生活・サブスク（月1 LSP）">
+                        <option value="wellness">JAL Wellness &amp; Travel（月1 LSP）</option>
+                        <option value="jalmobile">JALモバイル（月1 LSP）</option>
+                        <option value="jaldenki">JALでんき（月1 LSP）</option>
+                        <option value="jallife_other">JAL光 / JALガス / その他月次サービス（月1 LSP）</option>
+                    </optgroup>
+                    <optgroup label="過去保有分・カスタム入力">
+                        <option value="past_lsp">既存の保有済み Life Status ポイント（過去累積分）</option>
+                        <option value="custom_other">自由入力（任意のFOP・LSP・マイルを入力）</option>
+                    </optgroup>
+                </select>
+            </div>
+
+            <!-- ★ JALカード専用：決済額→マイル変換ツール ＆ 1月〜12月の月別獲得マイル入力パネル -->
+            <div id="jalCardMonthlySection" class="monthly-card-box">
+
+                <!-- 決済額（特約店 / それ以外）→ 獲得マイル変換ツール -->
+                <div class="spend-converter-box">
+                    <div class="converter-top-row">
+                        <div class="helper-title" style="margin-bottom: 0;">
+                            🧮 決済額から獲得マイルに変換（特約店 ／ それ以外）
+                        </div>
+                        <div class="converter-settings">
+                            <select id="cardPremiumMode" class="compact-select">
+                                <option value="premium" selected>ショッピングマイル・プレミアム加入（100円＝2m / 1m）</option>
+                                <option value="normal">プレミアム未加入（200円＝2m / 1m）</option>
+                            </select>
+                            <select id="spendUnitSelect" class="compact-select unit-select">
+                                <option value="1" selected>単位：円</option>
+                                <option value="10000">単位：万円</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row converter-inputs">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="partnerSpendInput">
+                                特約店での決済額 <span id="partnerRateHint" class="rate-hint">（100円＝2マイル）</span>
+                            </label>
+                            <div class="spend-input-group">
+                                <input type="number" id="partnerSpendInput" min="0" step="1000" placeholder="例: 30000">
+                                <span class="spend-unit-label">円</span>
+                            </div>
+                            <div class="converted-sub">→ 特約店分：<strong id="partnerConvertedMiles">0</strong> マイル</div>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="regularSpendInput">
+                                それ以外での決済額 <span id="regularRateHint" class="rate-hint">（100円＝1マイル）</span>
+                            </label>
+                            <div class="spend-input-group">
+                                <input type="number" id="regularSpendInput" min="0" step="1000" placeholder="例: 80000">
+                                <span class="spend-unit-label">円</span>
+                            </div>
+                            <div class="converted-sub">→ それ以外分：<strong id="regularConvertedMiles">0</strong> マイル</div>
+                        </div>
+                    </div>
+
+                    <div class="converter-action-bar">
+                        <div class="converter-total">
+                            変換結果：合計 <strong class="lsp-color" id="totalConvertedMiles">0</strong> マイル
+                        </div>
+                        <div class="converter-apply-controls">
+                            <select id="targetMonthSelect" class="compact-select">
+                                <option value="0">1月に反映</option>
+                                <option value="1">2月に反映</option>
+                                <option value="2">3月に反映</option>
+                                <option value="3">4月に反映</option>
+                                <option value="4">5月に反映</option>
+                                <option value="5">6月に反映</option>
+                                <option value="6">7月に反映</option>
+                                <option value="7">8月に反映</option>
+                                <option value="8">9月に反映</option>
+                                <option value="9">10月に反映</option>
+                                <option value="10">11月に反映</option>
+                                <option value="11">12月に反映</option>
+                                <option value="all">1月〜12月すべてに一括反映</option>
+                            </select>
+                            <button type="button" class="apply-miles-btn" onclick="applyConvertedMiles('set')">セット（上書き）</button>
+                            <button type="button" class="quick-btn" onclick="applyConvertedMiles('add')">＋加算</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="monthly-card-header">
+                    <div>
+                        <div class="helper-title" style="margin-bottom: 2px;">
+                            📅 <span id="cardMonthlyYearLabel">2026</span>年 JALカード 月別獲得マイル入力（直接入力も可・自動保存）
+                        </div>
+                        <div class="monthly-sub-desc">
+                            各月の獲得マイル数を直接入力、または上の決済額変換から反映できます。2,000マイル未満の端数は翌月・翌年へ自動繰越されます。
+                        </div>
+                    </div>
+                    <div class="monthly-batch-tools">
+                        <input type="number" id="batchMonthlyMiles" placeholder="毎月一律マイル" min="0" step="100">
+                        <button type="button" class="quick-btn" onclick="applyBatchMonthlyMiles()">1〜12月に一括入力</button>
+                        <button type="button" class="clear-btn danger-text" onclick="clearCardMonthlyMiles()">月別クリア</button>
+                    </div>
+                </div>
+
+                <div id="monthlyMilesGrid" class="monthly-grid">
+                    <!-- 1月〜12月の入力欄がJSで生成されます -->
+                </div>
+
+                <div class="monthly-summary-bar">
+                    <span><strong id="cardSummaryYearLabel">2026</strong>年 JALカード獲得マイル計：<strong><span id="cardYearTotalMiles">0</span></strong> マイル</span>
+                    <span>獲得 LSP：<strong class="lsp-color"><span id="cardYearTotalLsp">0</span> pt</strong></span>
+                    <span>年末時点の繰越端数：<strong><span id="cardYearEndCarry">0</span></strong> / 2,000 マイル</span>
+                </div>
+            </div>
+
+            <!-- ★ JALカード以外のサービス・ボーナス追加フォーム -->
+            <div id="standardOtherSection" style="display: none;">
+                <!-- 補助計算ツール：獲得マイル数からLSP自動計算（JAL Pay / JAL Mall） -->
+                <div id="calcHelperMiles" class="helper-box" style="display: none;">
+                    <div class="helper-title" id="helperMilesTitle">💡 獲得マイル数から自動換算</div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="serviceEarnedMiles">サービスで獲得したマイル数</label>
+                        <input type="number" id="serviceEarnedMiles" value="2000" min="0" step="100">
+                    </div>
+                </div>
+
+                <!-- 補助計算ツール：利用月数からLSP自動計算（月1pt系サービス） -->
+                <div id="calcHelperMonths" class="helper-box" style="display: none;">
+                    <div class="helper-title">💡 利用月数から自動換算（1ヶ月＝1 LSP）</div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="serviceMonths">対象年の利用月数（1〜12ヶ月）</label>
+                        <div class="trip-controls">
+                            <input type="number" id="serviceMonths" value="12" min="1" max="120">
+                            <button type="button" class="quick-btn" onclick="setServiceMonths(1)">1ヶ月</button>
+                            <button type="button" class="quick-btn" onclick="setServiceMonths(6)">半年(6ヶ月)</button>
+                            <button type="button" class="quick-btn" onclick="setServiceMonths(12)">1年(12ヶ月)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 項目名 ＆ 直接編集可能な FOP / LSP / マイル入力欄 -->
+                <div class="form-group" style="margin-top: 14px;">
+                    <label for="otherTitle">項目名・メモ（一覧に表示されます）</label>
+                    <input type="text" id="otherTitle" value="">
+                </div>
+
+                <div class="three-col-row">
+                    <div class="form-group">
+                        <label for="otherFopInput" class="fop-color">獲得 FOP（直接入力可）</label>
+                        <input type="number" id="otherFopInput" value="0" min="0" step="100">
+                    </div>
+                    <div class="form-group">
+                        <label for="otherLspInput" class="lsp-color">獲得 LSP（直接入力可）</label>
+                        <input type="number" id="otherLspInput" value="5" min="0" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="otherMilesInput">獲得マイル（任意）</label>
+                        <input type="number" id="otherMilesInput" value="0" min="0" step="100">
+                    </div>
+                </div>
+
+                <button id="addOtherBtn" class="add-btn other-add-btn" onclick="addOtherEntry()">＋ 搭乗以外のポイントを 2026年のリストに追加</button>
+            </div>
+        </div>
+
+        <!-- ==================== 累計結果ダッシュボード ==================== -->
+        <div class="summary-grid">
+            <div class="result-box fop-box">
+                <h3><span id="activeYearLabel">2026</span>年 累計 FLY ON ポイント</h3>
+                <div class="total-number fop-color"><span id="totalFop">0</span> <small>FOP</small></div>
+                <div class="breakdown-pill fop-pill">
+                    搭乗：<strong id="yearFlightFop">0</strong> FOP ／ 搭乗以外：<strong id="yearOtherFop">0</strong> FOP
+                </div>
+                <div class="goal-text">
+                    サファイア (50,000) まであと <strong><span id="fopToSapphire">50,000</span></strong> FOP<br>
+                    JGCプレミア (80,000) まであと <strong><span id="fopToPremier">80,000</span></strong> FOP<br>
+                    ダイヤモンド (100,000) まであと <strong><span id="fopToDiamond">100,000</span></strong> FOP
+                </div>
+            </div>
+
+            <div class="result-box lsp-box">
+                <h3>生涯累計 Life Status ポイント（全年合算）</h3>
+                <div class="total-number lsp-color"><span id="totalLsp">0</span> <small>LSP</small></div>
+                <div class="breakdown-pill lsp-pill">
+                    搭乗通算：<strong id="lifetimeFlightLsp">0</strong> pt ／ 搭乗以外通算：<strong id="lifetimeOtherLsp">0</strong> pt
+                </div>
+                <div class="goal-text">
+                    <span class="year-lsp-pill"><span id="activeYearLspLabel">2026</span>年 獲得計：<strong><span id="yearLsp">0</span></strong> pt</span><br>
+                    JGC入会基準 (1,500) まであと <strong><span id="lspToJgc">1,500</span></strong> pt<br>
+                    JMB elite (250) まであと <strong><span id="lspToElite">250</span></strong> pt
+                    <div id="intlCarryOverNote" class="carry-note"></div>
+                    <div id="cardCarryOverNote" class="carry-note"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="sub-summary">
+            <span><strong><span id="subYearLabel">2026</span>年</strong> 搭乗回数：<strong><span id="totalFlights">0</span></strong> 回</span>
+            <span><strong><span id="subYearMilesLabel">2026</span>年</strong> 合計獲得マイル：<strong><span id="totalFlightMiles">0</span></strong> マイル</span>
+            <div class="sub-actions">
+                <button type="button" class="clear-btn" onclick="clearYearFlights()">この年の履歴をクリア</button>
+                <button type="button" id="deleteYearBtn" class="clear-btn danger-text" onclick="deleteActiveYear()">この年タブを削除</button>
+            </div>
+        </div>
+
+        <!-- 履歴テーブル（フライト＋JALカード月別＋搭乗以外を統合表示） -->
+        <div class="table-wrapper">
+            <table id="flightTable">
+                <thead>
+                    <tr>
+                        <th>No.</th>
+                        <th>種別</th>
+                        <th>路線 / 項目名</th>
+                        <th>運賃 / 内訳</th>
+                        <th>回数</th>
+                        <th>区間マイル</th>
+                        <th>獲得マイル</th>
+                        <th>獲得FOP</th>
+                        <th>獲得LSP</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- 選択中の年のフライト＆JALカード月別＆搭乗以外データがここに表示されます -->
+                </tbody>
+            </table>
+            <div id="emptyTableMessage" class="empty-msg">この年の履歴はまだありません。上のフォームからフライトや搭乗以外のポイントを入力すると自動保存されます。</div>
+        </div>
+    </div>
+
+    <script src="firebase-config.js"></script>
+    <script src="script.js"></script>
+
+</body>
+
+</html>

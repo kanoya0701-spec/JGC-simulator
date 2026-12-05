@@ -1,0 +1,33 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "location": "asia-northeast1",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "JGC Simulator",
+        "supportEmail": "kanoya0701@gmail.com",
+        "authorizedRedirectUris": [
+          "https://jgc-simulator.firebaseapp.com/__/auth/handler",
+          "https://jgc-simulator.web.app/__/auth/handler",
+          "http://localhost:8080"
+        ]
+      }
+    }
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "firestore.indexes.json",
+      "*.log",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}
