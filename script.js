@@ -75,6 +75,14 @@ let appState = {
 
 // 初期化
 document.addEventListener('DOMContentLoaded', () => {
+    // 127.0.0.1 で開かれた場合、Firebase Auth で標準許可されている localhost へ自動切り替え
+    if (window.location.hostname === '127.0.0.1') {
+        const localhostUrl = window.location.href.replace('127.0.0.1', 'localhost');
+        fetch(localhostUrl, { method: 'HEAD', mode: 'no-cors' })
+            .then(() => window.location.replace(localhostUrl))
+            .catch(() => {});
+    }
+
     loadState();
     buildMonthlyMilesGridDOM();
     renderRouteOptions('');
@@ -757,7 +765,8 @@ function clearAuthError() {
 function translateFirebaseError(err) {
     const code = (err && err.code) || '';
     if (code === 'auth/unauthorized-domain') {
-        return 'このドメインが許可されていません。Firebaseコンソール ＞ Authentication ＞ 設定 ＞ 承認済みドメイン に localhost 等が含まれているか確認してください。';
+        const currentHost = window.location.hostname || '現在のドメイン';
+        return `ドメイン「${currentHost}」が許可されていません。ローカルの場合は 127.0.0.1 ではなく localhost で開くか、Firebaseコンソール ＞ Authentication ＞ 設定 ＞ 承認済みドメイン に「${currentHost}」を追加してください。`;
     }
     if (code === 'auth/operation-not-supported-in-this-environment') {
         return 'file:// で開いているため認証できません。http://localhost:8080 または公開URLからアクセスしてください。';
