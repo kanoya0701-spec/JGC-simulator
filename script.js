@@ -135,6 +135,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     updateSpendConverter();
     onOtherPresetChanged();
+    initMobileUI();
     refreshAllViews();
     updatePreview();
 
@@ -705,6 +706,7 @@ function updateAuthBarUI() {
         signedIn.style.display = 'none';
         badge.classList.remove('cloud-synced');
         badge.textContent = '自動保存ON';
+        syncMobileAuthUI();
         return;
     }
 
@@ -721,6 +723,7 @@ function updateAuthBarUI() {
         badge.classList.remove('cloud-synced');
         badge.textContent = '未ログイン（ローカル保存）';
     }
+    syncMobileAuthUI();
 }
 
 function toggleEmailAuthForm() {
@@ -733,12 +736,22 @@ function showAuthError(msg) {
     const el = document.getElementById('authErrorMsg');
     el.textContent = msg;
     el.style.display = 'block';
+    const mEl = document.getElementById('mMobileAuthError');
+    if (mEl) {
+        mEl.textContent = msg;
+        mEl.style.display = 'block';
+    }
 }
 
 function clearAuthError() {
     const el = document.getElementById('authErrorMsg');
     el.textContent = '';
     el.style.display = 'none';
+    const mEl = document.getElementById('mMobileAuthError');
+    if (mEl) {
+        mEl.textContent = '';
+        mEl.style.display = 'none';
+    }
 }
 
 function translateFirebaseError(err) {
@@ -1052,6 +1065,7 @@ function refreshAllViews() {
     renderYearTabs();
     renderTable();
     updateSummary();
+    refreshMobileAllViews();
 }
 
 // 路線セレクトボックスの描画・検索フィルタリング
@@ -1424,4 +1438,1047 @@ function updateSummary() {
 
     document.getElementById('totalFlights').textContent = active.tripCount.toLocaleString();
     document.getElementById('totalFlightMiles').textContent = active.totalMiles.toLocaleString();
+
+    updateMobileSummaryViews(active, lifetimeTotalLsp, cardStats);
+}
+
+// =====================================================================
+// スマホ専用UI（Figmaデザイン準拠・4タブ構成）ロジック
+// =====================================================================
+
+const AIRPORT_META = {
+    hnd: { city: '東京（羽田）', short: '羽田', code: 'HND' },
+    oka: { city: '沖縄（那覇）', short: '那覇', code: 'OKA' },
+    isg: { city: '沖縄（石垣）', short: '石垣', code: 'ISG' },
+    mmy: { city: '沖縄（宮古）', short: '宮古', code: 'MMY' },
+    cts: { city: '札幌（新千歳）', short: '札幌', code: 'CTS' },
+    fuk: { city: '福岡', short: '福岡', code: 'FUK' },
+    itm: { city: '大阪（伊丹）', short: '伊丹', code: 'ITM' },
+    hij: { city: '広島', short: '広島', code: 'HIJ' },
+    kmq: { city: '小松（金沢）', short: '小松', code: 'KMQ' },
+    hkd: { city: '函館', short: '函館', code: 'HKD' },
+    akj: { city: '旭川', short: '旭川', code: 'AKJ' },
+    tak: { city: '高松', short: '高松', code: 'TAK' },
+    myj: { city: '松山', short: '松山', code: 'MYJ' },
+    oit: { city: '大分', short: '大分', code: 'OIT' },
+    kmj: { city: '熊本', short: '熊本', code: 'KMJ' },
+    ngs: { city: '長崎', short: '長崎', code: 'NGS' },
+    kmi: { city: '宮崎', short: '宮崎', code: 'KMI' },
+    koj: { city: '鹿児島', short: '鹿児島', code: 'KOJ' },
+    asj: { city: '奄美大島', short: '奄美大島', code: 'ASJ' },
+    kum: { city: '屋久島', short: '屋久島', code: 'KUM' },
+    tjh: { city: '但馬', short: '但馬', code: 'TJH' },
+    ngo: { city: '名古屋（中部）', short: '中部', code: 'NGO' },
+    ueo: { city: '久米島', short: '久米島', code: 'UEO' },
+    tyo: { city: '東京（羽田/成田）', short: '東京', code: 'TYO' },
+    sel: { city: 'ソウル', short: 'ソウル', code: 'SEL' },
+    tpe: { city: '台北', short: '台北', code: 'TPE' },
+    bkk: { city: 'バンコク', short: 'バンコク', code: 'BKK' },
+    sin: { city: 'シンガポール', short: 'シンガポール', code: 'SIN' },
+    syd: { city: 'シドニー', short: 'シドニー', code: 'SYD' },
+    hnl: { city: 'ホノルル', short: 'ホノルル', code: 'HNL' },
+    lax: { city: 'ロサンゼルス', short: 'ロサンゼルス', code: 'LAX' },
+    lhr: { city: 'ロンドン', short: 'ロンドン', code: 'LHR' }
+};
+
+const MOBILE_TAB_TITLES = {
+    home: 'シミュレーター',
+    add: 'フライト追加',
+    history: 'フライト履歴',
+    card: 'JALカード'
+};
+
+let mobileState = {
+    activeTab: 'home',
+    addMode: 'flight',
+    routeId: 'hnd-oka',
+    directionReversed: false,
+    editingIndex: null,
+    actionSheetIndex: null
+};
+
+function getTodayIsoForYear(yearStr) {
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yearStr}-${mm}-${dd}`;
+}
+
+function formatDateSlash(isoStr) {
+    if (!isoStr || typeof isoStr !== 'string') return '';
+    return isoStr.replace(/-/g, '/');
+}
+
+function formatDateShortMonthDay(isoStr) {
+    if (!isoStr || typeof isoStr !== 'string') return '';
+    const parts = isoStr.split(/[-/]/);
+    if (parts.length >= 3) {
+        return `${parts[1].padStart(2, '0')}/${parts[2].padStart(2, '0')}`;
+    }
+    return isoStr;
+}
+
+function getRouteEndpoints(routeId, reversed) {
+    if (!routeId || routeId === 'custom') {
+        const dep = { city: 'カスタム出発', short: '出発地', code: 'DEP' };
+        const arr = { city: 'カスタム到着', short: '到着地', code: 'ARR' };
+        return reversed ? { dep: arr, arr: dep } : { dep, arr };
+    }
+    const [depKey, arrKey] = routeId.split('-');
+    const depMeta = AIRPORT_META[depKey] || { city: depKey.toUpperCase(), short: depKey.toUpperCase(), code: depKey.toUpperCase() };
+    const arrMeta = AIRPORT_META[arrKey] || { city: arrKey.toUpperCase(), short: arrKey.toUpperCase(), code: arrKey.toUpperCase() };
+    return reversed ? { dep: arrMeta, arr: depMeta } : { dep: depMeta, arr: arrMeta };
+}
+
+function initMobileUI() {
+    const mFareSelect = document.getElementById('mFareSelect');
+    const desktopAccRate = document.getElementById('accRate');
+    if (mFareSelect && desktopAccRate) {
+        mFareSelect.innerHTML = desktopAccRate.innerHTML;
+        mFareSelect.value = desktopAccRate.value || 'sp_saver_y';
+        mFareSelect.addEventListener('change', updateMobileFlightPreview);
+    }
+
+    renderMobileRouteSelectOptions();
+
+    const mRouteSelect = document.getElementById('mRouteSelectOverlay');
+    if (mRouteSelect) {
+        mRouteSelect.value = mobileState.routeId;
+        mRouteSelect.addEventListener('change', () => {
+            mobileState.routeId = mRouteSelect.value;
+            mobileState.directionReversed = false;
+            syncMobileCustomRouteVisibility();
+            updateMobileFlightPreview();
+        });
+    }
+
+    const mDateInput = document.getElementById('mFlightDate');
+    if (mDateInput) {
+        mDateInput.value = getTodayIsoForYear(appState.activeYear);
+        mDateInput.addEventListener('change', updateMobileDateDisplay);
+        updateMobileDateDisplay();
+    }
+
+    const mSearch = document.getElementById('mRouteSearch');
+    if (mSearch) {
+        mSearch.addEventListener('input', () => renderMobileRouteSuggestions(mSearch.value));
+        mSearch.addEventListener('focus', () => {
+            if (mSearch.value.trim()) renderMobileRouteSuggestions(mSearch.value);
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        const wrap = document.querySelector('.m-search-box-wrap');
+        const suggest = document.getElementById('mRouteSuggestList');
+        if (wrap && suggest && !wrap.contains(e.target)) {
+            suggest.style.display = 'none';
+        }
+    });
+
+    const mCustomMiles = document.getElementById('mCustomBaseMiles');
+    const mCustomMult = document.getElementById('mCustomMultiplier');
+    if (mCustomMiles) mCustomMiles.addEventListener('input', updateMobileFlightPreview);
+    if (mCustomMult) mCustomMult.addEventListener('change', updateMobileFlightPreview);
+
+    const mOtherPreset = document.getElementById('mOtherPreset');
+    if (mOtherPreset) {
+        mOtherPreset.addEventListener('change', onMobileOtherPresetChanged);
+        onMobileOtherPresetChanged();
+    }
+    const mOtherMiles = document.getElementById('mOtherServiceMiles');
+    if (mOtherMiles) mOtherMiles.addEventListener('input', recalcMobileOtherMiles);
+    const mOtherMonths = document.getElementById('mOtherServiceMonths');
+    if (mOtherMonths) mOtherMonths.addEventListener('input', recalcMobileOtherMonths);
+
+    buildMobileCardMonthGridDOM();
+    updateMobileFlightPreview();
+    syncMobileAuthUI();
+}
+
+function toggleMobilePreviewMode(enable) {
+    document.body.classList.toggle('force-mobile-preview', Boolean(enable));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function switchMobileTab(tabName) {
+    if (!MOBILE_TAB_TITLES[tabName]) return;
+    mobileState.activeTab = tabName;
+
+    const headerTitle = document.getElementById('mHeaderTitle');
+    if (headerTitle) headerTitle.textContent = MOBILE_TAB_TITLES[tabName];
+
+    document.querySelectorAll('.m-screen').forEach(sec => {
+        sec.classList.toggle('active', sec.dataset.screen === tabName);
+    });
+
+    document.querySelectorAll('.m-nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+
+    if (tabName !== 'add' && mobileState.editingIndex !== null) {
+        resetMobileEditState();
+    }
+
+    window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function switchMobileAddMode(mode) {
+    const isFlight = mode === 'flight';
+    mobileState.addMode = mode;
+
+    document.getElementById('mModeFlightBtn').classList.toggle('active', isFlight);
+    document.getElementById('mModeOtherBtn').classList.toggle('active', !isFlight);
+    document.getElementById('mAddFlightPane').style.display = isFlight ? 'block' : 'none';
+    document.getElementById('mAddOtherPane').style.display = isFlight ? 'none' : 'block';
+}
+
+function renderMobileYearPills() {
+    const container = document.getElementById('mYearPills');
+    if (!container) return;
+    container.innerHTML = '';
+
+    appState.years.forEach(year => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'm-year-pill' + (year === appState.activeYear ? ' active' : '');
+        btn.textContent = year;
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', year === appState.activeYear ? 'true' : 'false');
+        btn.addEventListener('click', () => {
+            selectYear(year);
+            syncMobileDateYearToActiveYear();
+        });
+        container.appendChild(btn);
+    });
+}
+
+function syncMobileDateYearToActiveYear() {
+    if (mobileState.editingIndex !== null) return;
+    const mDate = document.getElementById('mFlightDate');
+    if (!mDate) return;
+    const currentVal = mDate.value || getTodayIsoForYear(appState.activeYear);
+    const parts = currentVal.split('-');
+    if (parts.length === 3) {
+        mDate.value = `${appState.activeYear}-${parts[1]}-${parts[2]}`;
+        updateMobileDateDisplay();
+    }
+}
+
+function renderMobileRouteSelectOptions() {
+    const select = document.getElementById('mRouteSelectOverlay');
+    if (!select) return;
+    select.innerHTML = '';
+    const groups = {};
+
+    ROUTES.forEach(route => {
+        if (!groups[route.group]) {
+            groups[route.group] = document.createElement('optgroup');
+            groups[route.group].label = route.group;
+            select.appendChild(groups[route.group]);
+        }
+        const opt = document.createElement('option');
+        opt.value = route.id;
+        opt.textContent = route.miles !== null
+            ? `${route.name}（${route.miles.toLocaleString()}マイル）`
+            : route.name;
+        groups[route.group].appendChild(opt);
+    });
+}
+
+function openMobileRouteSelect() {
+    const select = document.getElementById('mRouteSelectOverlay');
+    if (select && typeof select.showPicker === 'function') {
+        try {
+            select.showPicker();
+        } catch (_) {}
+    }
+}
+
+function renderMobileRouteSuggestions(queryText) {
+    const listEl = document.getElementById('mRouteSuggestList');
+    const clearBtn = document.getElementById('mRouteSearchClear');
+    if (!listEl) return;
+
+    const trimmed = (queryText || '').trim();
+    if (clearBtn) clearBtn.style.display = trimmed ? 'inline-flex' : 'none';
+
+    if (!trimmed) {
+        listEl.style.display = 'none';
+        listEl.innerHTML = '';
+        return;
+    }
+
+    const tokens = trimmed.toLowerCase().split(/[\s　\-⇔→〜~・,、]+/).filter(Boolean);
+    const matched = ROUTES.filter(route => {
+        if (route.id === 'custom') return false;
+        const target = `${route.name} ${route.keywords}`.toLowerCase();
+        return tokens.every(t => target.includes(t));
+    });
+
+    listEl.innerHTML = '';
+    if (matched.length === 0) {
+        const emptyBtn = document.createElement('button');
+        emptyBtn.type = 'button';
+        emptyBtn.className = 'm-suggest-item';
+        emptyBtn.innerHTML = '<span>該当なし：手動でマイルを入力する</span><span class="m-suggest-miles">カスタム</span>';
+        emptyBtn.addEventListener('click', () => selectMobileRouteFromSearch('custom'));
+        listEl.appendChild(emptyBtn);
+    } else {
+        matched.forEach(route => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'm-suggest-item';
+            btn.innerHTML = `
+                <span><strong>${route.name.replace('⇔', '→')}</strong></span>
+                <span class="m-suggest-miles">${route.miles.toLocaleString()} マイル</span>
+            `;
+            btn.addEventListener('click', () => selectMobileRouteFromSearch(route.id));
+            listEl.appendChild(btn);
+        });
+    }
+
+    listEl.style.display = 'block';
+}
+
+function selectMobileRouteFromSearch(routeId) {
+    mobileState.routeId = routeId;
+    mobileState.directionReversed = false;
+
+    const select = document.getElementById('mRouteSelectOverlay');
+    if (select) select.value = routeId;
+
+    const suggest = document.getElementById('mRouteSuggestList');
+    if (suggest) suggest.style.display = 'none';
+
+    syncMobileCustomRouteVisibility();
+    updateMobileFlightPreview();
+}
+
+function clearMobileRouteSearch() {
+    const input = document.getElementById('mRouteSearch');
+    if (input) input.value = '';
+    renderMobileRouteSuggestions('');
+}
+
+function swapMobileRouteDirection() {
+    mobileState.directionReversed = !mobileState.directionReversed;
+    updateMobileFlightPreview();
+}
+
+function syncMobileCustomRouteVisibility() {
+    const customBox = document.getElementById('mCustomRouteBox');
+    if (customBox) {
+        customBox.style.display = mobileState.routeId === 'custom' ? 'block' : 'none';
+    }
+}
+
+function updateMobileDateDisplay() {
+    const input = document.getElementById('mFlightDate');
+    const disp = document.getElementById('mFlightDateDisplay');
+    if (!input || !disp) return;
+    if (!input.value) {
+        input.value = getTodayIsoForYear(appState.activeYear);
+    }
+    disp.textContent = formatDateSlash(input.value);
+}
+
+function formatCompactMobileFareLabel(opt) {
+    if (!opt) return 'SPセイバー（75%）';
+    const shortAttr = opt.dataset.short || '';
+    const ratePct = Math.round((parseFloat(opt.dataset.rate) || 0.75) * 100);
+    const cleaned = shortAttr.replace(/\([^)]*\)/g, '').trim();
+    return cleaned ? `${cleaned}（${ratePct}%）` : `${ratePct}%`;
+}
+
+function calculateMobileFlightInput() {
+    const routeObj = ROUTES.find(r => r.id === mobileState.routeId);
+    const endpoints = getRouteEndpoints(mobileState.routeId, mobileState.directionReversed);
+
+    let baseMiles = 984;
+    let routeMultiplier = 2;
+    if (routeObj && routeObj.id !== 'custom' && routeObj.miles !== null) {
+        baseMiles = routeObj.miles;
+        routeMultiplier = routeObj.multiplier;
+    } else {
+        baseMiles = Math.max(0, parseInt(document.getElementById('mCustomBaseMiles').value, 10) || 0);
+        routeMultiplier = parseFloat(document.getElementById('mCustomMultiplier').value) || 2;
+    }
+
+    const fareSelect = document.getElementById('mFareSelect');
+    const selectedFareOpt = fareSelect && fareSelect.selectedOptions[0];
+    const accRate = selectedFareOpt ? parseFloat(selectedFareOpt.dataset.rate) : 0.75;
+    const bonusFop = selectedFareOpt ? (parseInt(selectedFareOpt.dataset.bonus, 10) || 0) : 0;
+    const fareShortName = selectedFareOpt ? (selectedFareOpt.dataset.short || '') : 'SPセイバー(普通75%)';
+    const fareValue = fareSelect ? fareSelect.value : 'sp_saver_y';
+
+    const isDomestic = routeMultiplier === 2;
+    const routeArrowName = (routeObj && routeObj.id !== 'custom')
+        ? `${endpoints.dep.short} → ${endpoints.arr.short}`
+        : (isDomestic ? '国内線（手動）' : '国際線（手動）');
+
+    const oneWayFlightMiles = Math.round(baseMiles * accRate);
+    const oneWayFop = Math.round(oneWayFlightMiles * routeMultiplier) + bonusFop;
+
+    let previewLsp = 0;
+    let remainderIntlMiles = 0;
+    if (isDomestic) {
+        previewLsp = baseMiles > 0 ? 5 : 0;
+    } else {
+        previewLsp = Math.floor(baseMiles / 1000) * 5;
+        remainderIntlMiles = baseMiles % 1000;
+    }
+
+    const dateVal = (document.getElementById('mFlightDate') && document.getElementById('mFlightDate').value)
+        || getTodayIsoForYear(appState.activeYear);
+
+    return {
+        entryType: 'flight',
+        routeName: routeArrowName,
+        routeId: mobileState.routeId,
+        directionReversed: mobileState.directionReversed,
+        flightDate: dateVal,
+        fareValue,
+        fareShortName,
+        isDomestic,
+        routeMultiplier,
+        baseMiles,
+        tripCount: 1,
+        totalBaseMiles: baseMiles,
+        totalFlightMiles: oneWayFlightMiles,
+        totalFop: oneWayFop,
+        previewLsp,
+        remainderIntlMiles,
+        endpoints,
+        compactFareLabel: formatCompactMobileFareLabel(selectedFareOpt)
+    };
+}
+
+function updateMobileFlightPreview() {
+    const depNameEl = document.getElementById('mDepName');
+    if (!depNameEl) return;
+
+    const calc = calculateMobileFlightInput();
+
+    depNameEl.textContent = calc.endpoints.dep.city;
+    document.getElementById('mDepCode').textContent = calc.endpoints.dep.code;
+    document.getElementById('mArrName').textContent = calc.endpoints.arr.city;
+    document.getElementById('mArrCode').textContent = calc.endpoints.arr.code;
+
+    document.getElementById('mFareDisplay').textContent = calc.compactFareLabel;
+    document.getElementById('mPreviewRouteTitle').textContent = calc.routeName;
+    document.getElementById('mPreviewBaseMiles').textContent = calc.totalBaseMiles.toLocaleString();
+    document.getElementById('mPreviewFlightMiles').textContent = calc.totalFlightMiles.toLocaleString();
+    document.getElementById('mPreviewFop').textContent = calc.totalFop.toLocaleString();
+    document.getElementById('mPreviewLsp').textContent = calc.previewLsp.toLocaleString();
+}
+
+function submitMobileFlight() {
+    const calc = calculateMobileFlightInput();
+    if (calc.baseMiles <= 0) return;
+
+    const record = {
+        entryType: 'flight',
+        routeName: calc.routeName,
+        routeId: calc.routeId,
+        directionReversed: calc.directionReversed,
+        flightDate: calc.flightDate,
+        fareValue: calc.fareValue,
+        fareShortName: calc.fareShortName,
+        isDomestic: calc.isDomestic,
+        routeMultiplier: calc.routeMultiplier,
+        baseMiles: calc.baseMiles,
+        tripCount: 1,
+        totalBaseMiles: calc.totalBaseMiles,
+        totalFlightMiles: calc.totalFlightMiles,
+        totalFop: calc.totalFop,
+        previewLsp: calc.previewLsp,
+        remainderIntlMiles: calc.remainderIntlMiles
+    };
+
+    const y = appState.activeYear;
+    ensureYearArrays(y);
+
+    const wasEditing = mobileState.editingIndex !== null;
+    if (wasEditing && appState.flightsByYear[y][mobileState.editingIndex]) {
+        appState.flightsByYear[y][mobileState.editingIndex] = record;
+    } else {
+        appState.flightsByYear[y].push(record);
+    }
+
+    resetMobileEditState();
+    saveState();
+    refreshAllViews();
+
+    if (wasEditing) {
+        switchMobileTab('history');
+    } else {
+        const foot = document.getElementById('mAddFootNote');
+        if (foot) {
+            foot.textContent = `✓ ${record.routeName}（+${record.totalFop.toLocaleString()} FOP）を追加しました`;
+            foot.style.color = '#e60012';
+            setTimeout(() => {
+                foot.textContent = '追加すると履歴と年間合計に反映されます';
+                foot.style.color = '';
+            }, 2200);
+        }
+    }
+}
+
+// モバイル「その他」ポイント入力
+function onMobileOtherPresetChanged() {
+    const presetEl = document.getElementById('mOtherPreset');
+    if (!presetEl) return;
+    const preset = presetEl.value;
+
+    const milesBox = document.getElementById('mOtherHelperMilesBox');
+    const monthsBox = document.getElementById('mOtherHelperMonthsBox');
+    const titleEl = document.getElementById('mOtherTitle');
+    const fopEl = document.getElementById('mOtherFop');
+    const lspEl = document.getElementById('mOtherLsp');
+
+    milesBox.style.display = 'none';
+    monthsBox.style.display = 'none';
+
+    if (preset === 'jalcard_first_fop') {
+        titleEl.value = 'JALカード 初回搭乗ボーナス';
+        fopEl.value = 5000;
+        lspEl.value = 0;
+    } else if (preset === 'campaign_fop') {
+        titleEl.value = 'キャンペーンボーナス FOP';
+        fopEl.value = 2000;
+        lspEl.value = 0;
+    } else if (preset === 'jalpay_use') {
+        milesBox.style.display = 'block';
+        document.getElementById('mOtherHelperMilesLabel').textContent = 'JAL Pay 獲得マイル数（400マイル＝1 LSP）';
+        document.getElementById('mOtherServiceMiles').value = 2000;
+        recalcMobileOtherMiles();
+    } else if (preset === 'jalmall') {
+        milesBox.style.display = 'block';
+        document.getElementById('mOtherHelperMilesLabel').textContent = 'JAL Mall 獲得マイル数（100マイル＝1 LSP）';
+        document.getElementById('mOtherServiceMiles').value = 500;
+        recalcMobileOtherMiles();
+    } else if (['wellness', 'jalmobile', 'jaldenki', 'jalpay_charge'].includes(preset)) {
+        monthsBox.style.display = 'block';
+        recalcMobileOtherMonths();
+    } else if (preset === 'past_lsp') {
+        titleEl.value = '既存保有 Life Status ポイント';
+        fopEl.value = 0;
+        lspEl.value = 100;
+    } else {
+        titleEl.value = 'その他サービス・ボーナス';
+        fopEl.value = 0;
+        lspEl.value = 5;
+    }
+}
+
+function recalcMobileOtherMiles() {
+    const preset = document.getElementById('mOtherPreset').value;
+    const miles = Math.max(0, parseInt(document.getElementById('mOtherServiceMiles').value, 10) || 0);
+    if (preset === 'jalpay_use') {
+        document.getElementById('mOtherTitle').value = `JAL Pay 決済（${miles.toLocaleString()}m）`;
+        document.getElementById('mOtherFop').value = 0;
+        document.getElementById('mOtherLsp').value = Math.floor(miles / 400);
+    } else if (preset === 'jalmall') {
+        document.getElementById('mOtherTitle').value = `JAL Mall（${miles.toLocaleString()}m）`;
+        document.getElementById('mOtherFop').value = 0;
+        document.getElementById('mOtherLsp').value = Math.floor(miles / 100);
+    }
+}
+
+function recalcMobileOtherMonths() {
+    const preset = document.getElementById('mOtherPreset').value;
+    const months = Math.max(1, parseInt(document.getElementById('mOtherServiceMonths').value, 10) || 1);
+    const names = {
+        wellness: 'JAL Wellness & Travel',
+        jalmobile: 'JALモバイル',
+        jaldenki: 'JALでんき',
+        jalpay_charge: 'JAL Pay カードチャージ'
+    };
+    document.getElementById('mOtherTitle').value = `${names[preset] || '月次サービス'}（${months}ヶ月）`;
+    document.getElementById('mOtherFop').value = 0;
+    document.getElementById('mOtherLsp').value = months;
+}
+
+function setMobileOtherMonths(m) {
+    document.getElementById('mOtherServiceMonths').value = m;
+    recalcMobileOtherMonths();
+}
+
+function submitMobileOther() {
+    const title = (document.getElementById('mOtherTitle').value || '').trim() || '搭乗以外のポイント';
+    const fop = Math.max(0, parseInt(document.getElementById('mOtherFop').value, 10) || 0);
+    const lsp = Math.max(0, parseInt(document.getElementById('mOtherLsp').value, 10) || 0);
+
+    if (fop === 0 && lsp === 0) {
+        alert('獲得FOPまたは獲得LSPに1以上の数値を入力してください。');
+        return;
+    }
+
+    const entry = {
+        entryType: 'other',
+        routeName: title,
+        flightDate: getTodayIsoForYear(appState.activeYear),
+        fareShortName: '搭乗以外',
+        isDomestic: true,
+        baseMiles: 0,
+        tripCount: 0,
+        totalBaseMiles: 0,
+        totalFlightMiles: 0,
+        totalFop: fop,
+        previewLsp: lsp,
+        remainderIntlMiles: 0
+    };
+
+    const y = appState.activeYear;
+    ensureYearArrays(y);
+
+    const wasEditing = mobileState.editingIndex !== null;
+    if (wasEditing && appState.flightsByYear[y][mobileState.editingIndex]) {
+        appState.flightsByYear[y][mobileState.editingIndex] = entry;
+    } else {
+        appState.flightsByYear[y].push(entry);
+    }
+
+    resetMobileEditState();
+    saveState();
+    refreshAllViews();
+    switchMobileTab('history');
+}
+
+// 履歴リスト描画 ＆ 「タップで編集」ボトムシート
+function renderMobileHistoryList() {
+    const listContainer = document.getElementById('mHistoryList');
+    const clearBtn = document.getElementById('mClearHistoryBtn');
+    if (!listContainer) return;
+
+    const y = appState.activeYear;
+    ensureYearArrays(y);
+    const list = appState.flightsByYear[y];
+
+    listContainer.innerHTML = '';
+
+    if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'm-history-empty';
+        empty.innerHTML = 'この年のフライト履歴はまだありません。<br>下の「追加」タブからフライトを追加できます。';
+        listContainer.appendChild(empty);
+        if (clearBtn) clearBtn.style.display = 'none';
+        return;
+    }
+
+    if (clearBtn) clearBtn.style.display = 'block';
+
+    // 日付の新しい順（同日または未設定時は追加の新しい順）で表示しつつ元のインデックスを保持
+    const indexedItems = list.map((item, idx) => ({ item, idx }));
+    indexedItems.sort((a, b) => {
+        const da = a.item.flightDate || '';
+        const db = b.item.flightDate || '';
+        if (da !== db) return db.localeCompare(da);
+        return b.idx - a.idx;
+    });
+
+    indexedItems.forEach(({ item, idx }) => {
+        const card = document.createElement('div');
+        card.className = 'm-history-card';
+        card.setAttribute('role', 'button');
+        card.tabIndex = 0;
+
+        const isOther = item.entryType === 'other';
+        const dateLabel = item.flightDate
+            ? formatDateShortMonthDay(item.flightDate)
+            : (isOther ? 'その他' : `搭乗${item.tripCount > 1 ? ` ×${item.tripCount}` : ''}`);
+
+        const displayRoute = (item.routeName || '').replace('⇔', '→');
+        const fopNum = (item.totalFop || 0).toLocaleString();
+        const lspNum = (item.previewLsp || 0).toLocaleString();
+
+        card.innerHTML = `
+            <div class="m-history-left">
+                <p class="m-history-date">${dateLabel}</p>
+                <p class="m-history-route">${displayRoute}</p>
+                <p class="m-history-hint">タップで編集</p>
+            </div>
+            <div class="m-history-pills">
+                <span class="m-pill-fop">${fopNum} FOP</span>
+                <span class="m-pill-lsp">${lspNum} LSP</span>
+            </div>
+        `;
+
+        card.addEventListener('click', () => openMobileHistorySheet(idx));
+        listContainer.appendChild(card);
+    });
+}
+
+function openMobileHistorySheet(index) {
+    const y = appState.activeYear;
+    const item = (appState.flightsByYear[y] || [])[index];
+    if (!item) return;
+
+    mobileState.actionSheetIndex = index;
+    const datePart = item.flightDate ? `${formatDateSlash(item.flightDate)} ／ ` : '';
+    document.getElementById('mEditSheetTitle').textContent = (item.routeName || '').replace('⇔', '→');
+    document.getElementById('mEditSheetSummary').textContent =
+        `${datePart}${(item.totalFop || 0).toLocaleString()} FOP ・ ${(item.previewLsp || 0).toLocaleString()} LSP`;
+    document.getElementById('mHistoryActionBackdrop').style.display = 'flex';
+}
+
+function closeMobileHistorySheet() {
+    document.getElementById('mHistoryActionBackdrop').style.display = 'none';
+}
+
+function deleteMobileHistoryItem() {
+    const idx = mobileState.actionSheetIndex;
+    closeMobileHistorySheet();
+    if (idx === null || idx === undefined) return;
+    removeFlight(idx);
+    mobileState.actionSheetIndex = null;
+}
+
+function startEditMobileHistoryItem() {
+    const idx = mobileState.actionSheetIndex;
+    closeMobileHistorySheet();
+    if (idx === null || idx === undefined) return;
+
+    const y = appState.activeYear;
+    const item = (appState.flightsByYear[y] || [])[idx];
+    if (!item) return;
+
+    mobileState.editingIndex = idx;
+
+    switchMobileTab('add');
+
+    if (item.entryType === 'other') {
+        switchMobileAddMode('other');
+        document.getElementById('mOtherPreset').value = 'custom_other';
+        onMobileOtherPresetChanged();
+        document.getElementById('mOtherTitle').value = item.routeName || '';
+        document.getElementById('mOtherFop').value = item.totalFop || 0;
+        document.getElementById('mOtherLsp').value = item.previewLsp || 0;
+        document.getElementById('mSubmitOtherBtn').textContent = '変更を保存する';
+        return;
+    }
+
+    switchMobileAddMode('flight');
+    if (item.routeId && ROUTES.some(r => r.id === item.routeId)) {
+        mobileState.routeId = item.routeId;
+        mobileState.directionReversed = Boolean(item.directionReversed);
+    } else {
+        const matchedRoute = ROUTES.find(r => r.id !== 'custom' && item.routeName && r.name === item.routeName);
+        if (matchedRoute) {
+            mobileState.routeId = matchedRoute.id;
+            mobileState.directionReversed = false;
+        } else {
+            mobileState.routeId = 'custom';
+            mobileState.directionReversed = false;
+            document.getElementById('mCustomBaseMiles').value = item.baseMiles || item.totalBaseMiles || 984;
+            document.getElementById('mCustomMultiplier').value = String(item.routeMultiplier || (item.isDomestic ? 2 : 1.5));
+        }
+    }
+
+    document.getElementById('mRouteSelectOverlay').value = mobileState.routeId;
+    syncMobileCustomRouteVisibility();
+
+    const mDate = document.getElementById('mFlightDate');
+    mDate.value = item.flightDate || getTodayIsoForYear(y);
+    updateMobileDateDisplay();
+
+    if (item.fareValue) {
+        document.getElementById('mFareSelect').value = item.fareValue;
+    }
+
+    document.getElementById('mSubmitFlightBtn').textContent = '変更を保存する';
+    document.getElementById('mCancelEditBtn').style.display = 'block';
+    updateMobileFlightPreview();
+}
+
+function cancelMobileEdit() {
+    resetMobileEditState();
+    switchMobileTab('history');
+}
+
+function resetMobileEditState() {
+    mobileState.editingIndex = null;
+    mobileState.actionSheetIndex = null;
+    const flightBtn = document.getElementById('mSubmitFlightBtn');
+    const otherBtn = document.getElementById('mSubmitOtherBtn');
+    const cancelBtn = document.getElementById('mCancelEditBtn');
+    if (flightBtn) flightBtn.textContent = 'このフライトを追加';
+    if (otherBtn) otherBtn.textContent = 'このポイントを追加';
+    if (cancelBtn) cancelBtn.style.display = 'none';
+}
+
+// 4. JALカード 月別3×4グリッド構築・同期
+function buildMobileCardMonthGridDOM() {
+    const grid = document.getElementById('mCardMonthGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    for (let m = 0; m < 12; m++) {
+        const card = document.createElement('div');
+        card.className = 'm-month-card is-empty';
+        card.id = `mMonthCard_${m}`;
+
+        card.innerHTML = `
+            <p class="m-month-name">${m + 1}月</p>
+            <div class="m-month-val-row">
+                <input type="text" inputmode="numeric" id="mMonthInput_${m}" class="m-month-input" placeholder="―" aria-label="${m + 1}月の獲得マイル">
+                <span class="m-month-unit">マイル</span>
+            </div>
+        `;
+
+        const inputEl = card.querySelector(`#mMonthInput_${m}`);
+
+        card.addEventListener('click', (e) => {
+            if (e.target !== inputEl) inputEl.focus();
+        });
+
+        inputEl.addEventListener('focus', () => {
+            ensureYearArrays(appState.activeYear);
+            const rawVal = appState.cardMonthlyMilesByYear[appState.activeYear][m] || 0;
+            inputEl.value = rawVal > 0 ? String(rawVal) : '';
+            setTimeout(() => inputEl.select(), 0);
+        });
+
+        inputEl.addEventListener('input', () => {
+            const digitsOnly = inputEl.value.replace(/[^\d]/g, '');
+            const num = Math.max(0, parseInt(digitsOnly, 10) || 0);
+            inputEl.value = digitsOnly;
+            card.classList.toggle('is-empty', num === 0);
+
+            ensureYearArrays(appState.activeYear);
+            appState.cardMonthlyMilesByYear[appState.activeYear][m] = num;
+            saveState();
+            syncMonthlyMilesInputsAndBadges();
+            renderTable();
+            updateSummary();
+        });
+
+        inputEl.addEventListener('blur', () => {
+            ensureYearArrays(appState.activeYear);
+            const num = appState.cardMonthlyMilesByYear[appState.activeYear][m] || 0;
+            inputEl.value = num > 0 ? num.toLocaleString() : '';
+            card.classList.toggle('is-empty', num === 0);
+        });
+
+        grid.appendChild(card);
+    }
+}
+
+function syncMobileCardMonthInputs() {
+    const y = appState.activeYear;
+    ensureYearArrays(y);
+    const monthlyMiles = appState.cardMonthlyMilesByYear[y];
+
+    for (let m = 0; m < 12; m++) {
+        const inputEl = document.getElementById(`mMonthInput_${m}`);
+        const cardEl = document.getElementById(`mMonthCard_${m}`);
+        if (!inputEl || !cardEl) continue;
+
+        const val = monthlyMiles[m] || 0;
+        cardEl.classList.toggle('is-empty', val === 0);
+
+        if (document.activeElement !== inputEl) {
+            inputEl.value = val > 0 ? val.toLocaleString() : '';
+        }
+    }
+}
+
+// 画面全体のモバイルUI同期
+function refreshMobileAllViews() {
+    renderMobileYearPills();
+    syncMobileCardMonthInputs();
+    renderMobileHistoryList();
+}
+
+function updateMobileSummaryViews(active, lifetimeTotalLsp, cardStats) {
+    const homeYearEl = document.getElementById('mHomeYearLabel');
+    if (!homeYearEl) return;
+
+    const y = appState.activeYear;
+    const totalFop = active.totalFop || 0;
+
+    // 1. ホーム画面の更新
+    homeYearEl.textContent = y;
+    document.getElementById('mHomeTotalFop').textContent = totalFop.toLocaleString();
+
+    const fopGoal = totalFop < 50000 ? 50000 : (totalFop < 80000 ? 80000 : 100000);
+    const fopGoalName = totalFop < 50000 ? 'サファイア' : (totalFop < 80000 ? 'プレミア' : 'ダイヤモンド');
+    const fopPct = Math.min(100, (totalFop / fopGoal) * 100);
+    document.getElementById('mHomeFopBar').style.width = `${fopPct.toFixed(1)}%`;
+
+    if (totalFop >= 100000) {
+        document.getElementById('mHomeFopRemainText').textContent = 'ダイヤモンド基準 達成！';
+    } else {
+        document.getElementById('mHomeFopRemainText').textContent = `${fopGoalName}まで あと ${(fopGoal - totalFop).toLocaleString()} FOP`;
+    }
+    document.getElementById('mHomeFopGoalText').textContent = `目標 ${fopGoal.toLocaleString()}`;
+
+    document.getElementById('mHomeTotalLsp').textContent = lifetimeTotalLsp.toLocaleString();
+    const lspPct = Math.min(100, (lifetimeTotalLsp / 1500) * 100);
+    document.getElementById('mHomeLspBar').style.width = `${lspPct.toFixed(1)}%`;
+
+    const remainJgc = Math.max(0, 1500 - lifetimeTotalLsp);
+    document.getElementById('mHomeLspRemainText').textContent = remainJgc > 0
+        ? `JGC入会まで あと ${remainJgc.toLocaleString()} LSP`
+        : 'JGC入会基準（1,500 LSP）達成！';
+
+    const remainCrystal = Math.max(0, 30000 - totalFop);
+    const remainPremier = Math.max(0, 80000 - totalFop);
+    document.getElementById('mGoalCrystal').textContent = remainCrystal > 0 ? `あと ${remainCrystal.toLocaleString()}` : '達成';
+    document.getElementById('mGoalPremier').textContent = remainPremier > 0 ? `あと ${remainPremier.toLocaleString()}` : '達成';
+    document.getElementById('mGoalJgc').textContent = remainJgc > 0 ? `あと ${remainJgc.toLocaleString()}` : '達成';
+
+    // 3. 履歴画面サマリーバナーの更新
+    document.getElementById('mHistoryYearLabel').textContent = y;
+    document.getElementById('mHistoryTotalFop').textContent = `${totalFop.toLocaleString()} FOP`;
+    document.getElementById('mHistoryTripCount').textContent = `${(active.tripCount || 0).toLocaleString()} 回搭乗`;
+
+    // 4. JALカード画面の年間サマリー更新
+    document.getElementById('mCardYearLabel').textContent = y;
+    const yearCard = (cardStats && cardStats.statsByYear && cardStats.statsByYear[y]) || {
+        yearMilesSum: 0,
+        yearLspSum: 0,
+        yearEndCarry: 0
+    };
+    document.getElementById('mCardAnnualMiles').textContent = yearCard.yearMilesSum.toLocaleString();
+    document.getElementById('mCardAnnualLsp').textContent = `${yearCard.yearLspSum.toLocaleString()} LSP`;
+
+    const infoDesc = document.getElementById('mCardInfoDesc');
+    if (infoDesc) {
+        const carryNote = yearCard.yearEndCarry > 0
+            ? `（${y}年末時点の繰越端数：${yearCard.yearEndCarry.toLocaleString()} / 2,000 マイル）`
+            : '';
+        infoDesc.textContent = `ショッピングマイルは 2,000マイル = 5 LSP で換算。月ごと・前年からの端数マイルは自動で翌月・翌年へ繰り越されます。${carryNote}`;
+    }
+}
+
+// 年追加・クラウド同期ボトムシート
+function openMobileYearSheet() {
+    const maxYear = Math.max(...appState.years.map(y => parseInt(y, 10) || 2026));
+    const input = document.getElementById('mNewYearInput');
+    if (input) input.value = String(maxYear + 1);
+
+    const delBtn = document.getElementById('mDeleteActiveYearBtn');
+    if (delBtn) {
+        delBtn.style.display = appState.years.length > 1 ? 'inline-block' : 'none';
+        delBtn.textContent = `選択中の ${appState.activeYear}年 タブを削除`;
+    }
+
+    syncMobileAuthUI();
+    document.getElementById('mYearSheetBackdrop').style.display = 'flex';
+}
+
+function closeMobileYearSheet() {
+    document.getElementById('mYearSheetBackdrop').style.display = 'none';
+}
+
+function addMobileYear() {
+    const mInput = document.getElementById('mNewYearInput');
+    const desktopInput = document.getElementById('newYearInput');
+    if (mInput && desktopInput) {
+        desktopInput.value = mInput.value;
+    }
+    addYear();
+    syncMobileDateYearToActiveYear();
+    closeMobileYearSheet();
+}
+
+function deleteMobileActiveYear() {
+    deleteActiveYear();
+    syncMobileDateYearToActiveYear();
+    closeMobileYearSheet();
+}
+
+function syncMobileAuthUI() {
+    const statusEl = document.getElementById('mCloudStatusLabel');
+    const signedOutEl = document.getElementById('mCloudSignedOutActions');
+    const signedInEl = document.getElementById('mCloudSignedInActions');
+    if (!statusEl || !signedOutEl || !signedInEl) return;
+
+    if (!firebaseCtx) {
+        statusEl.textContent = '💾 自動保存ON（ブラウザ内保存）';
+        signedOutEl.style.display = 'none';
+        signedInEl.style.display = 'none';
+        return;
+    }
+
+    if (currentUser) {
+        const emailText = currentUser.email || currentUser.displayName || 'ログイン済み';
+        statusEl.textContent = `☁️ クラウド同期ON：${emailText}`;
+        signedOutEl.style.display = 'none';
+        signedInEl.style.display = 'flex';
+        document.getElementById('mMobileEmailBox').style.display = 'none';
+    } else {
+        statusEl.textContent = '🔒 未ログイン（ログインでスマホ・PC間を自動同期）';
+        signedOutEl.style.display = 'flex';
+        signedInEl.style.display = 'none';
+    }
+}
+
+function toggleMobileEmailAuth() {
+    const box = document.getElementById('mMobileEmailBox');
+    if (box) box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+    clearAuthError();
+}
+
+function mobileLoginWithEmail() {
+    document.getElementById('authEmailInput').value = document.getElementById('mAuthEmail').value;
+    document.getElementById('authPasswordInput').value = document.getElementById('mAuthPassword').value;
+    loginWithEmail();
+}
+
+function mobileRegisterWithEmail() {
+    document.getElementById('authEmailInput').value = document.getElementById('mAuthEmail').value;
+    document.getElementById('authPasswordInput').value = document.getElementById('mAuthPassword').value;
+    registerWithEmail();
+}
+
+// モバイル用 JALカード決済額 → 月別マイル換算ボトムシート
+function toggleMobileSpendSheet(show) {
+    const backdrop = document.getElementById('mSpendSheetBackdrop');
+    if (!backdrop) return;
+    const shouldShow = show === undefined ? backdrop.style.display === 'none' : Boolean(show);
+    backdrop.style.display = shouldShow ? 'flex' : 'none';
+    if (shouldShow) updateMobileSpendPreview();
+}
+
+function computeMobileConvertedMiles() {
+    const mode = document.getElementById('mCardPremiumMode').value;
+    const partnerMan = Math.max(0, parseFloat(document.getElementById('mPartnerSpend').value) || 0);
+    const regularMan = Math.max(0, parseFloat(document.getElementById('mRegularSpend').value) || 0);
+    const baseUnitYen = mode === 'premium' ? 100 : 200;
+    const pMiles = Math.round((partnerMan * 10000) / baseUnitYen) * 2;
+    const rMiles = Math.round((regularMan * 10000) / baseUnitYen);
+    return pMiles + rMiles;
+}
+
+function updateMobileSpendPreview() {
+    const total = computeMobileConvertedMiles();
+    const el = document.getElementById('mConvertedMilesText');
+    if (el) el.textContent = total.toLocaleString();
+}
+
+function applyMobileSpendMiles() {
+    const total = computeMobileConvertedMiles();
+    const target = document.getElementById('mTargetMonth').value;
+    const y = appState.activeYear;
+    ensureYearArrays(y);
+
+    if (target === 'all') {
+        for (let m = 0; m < 12; m++) {
+            appState.cardMonthlyMilesByYear[y][m] = total;
+        }
+    } else {
+        const mIdx = parseInt(target, 10);
+        if (mIdx >= 0 && mIdx < 12) {
+            appState.cardMonthlyMilesByYear[y][mIdx] = total;
+            if (mIdx < 11) {
+                document.getElementById('mTargetMonth').value = String(mIdx + 1);
+            }
+        }
+    }
+
+    saveState();
+    refreshAllViews();
+    toggleMobileSpendSheet(false);
 }

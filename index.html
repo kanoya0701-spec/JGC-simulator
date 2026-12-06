@@ -3,18 +3,23 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#e60012">
     <title>JAL FOP &amp; Life Status ポイント シミュレーター</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
-    <div class="container">
+    <div class="container desktop-container">
         <div class="title-row">
             <h2>JAL FOP &amp; Life Status シミュレーター</h2>
             <div class="header-badges">
                 <span id="saveStatus" class="save-badge">自動保存ON</span>
+                <button type="button" class="config-btn" onclick="toggleMobilePreviewMode(true)">📱 スマホUI表示</button>
                 <button type="button" class="config-btn" onclick="toggleFirebaseSetupPanel()">⚙️ クラウド設定</button>
             </div>
         </div>
@@ -470,6 +475,437 @@
                 </tbody>
             </table>
             <div id="emptyTableMessage" class="empty-msg">この年の履歴はまだありません。上のフォームからフライトや搭乗以外のポイントを入力すると自動保存されます。</div>
+        </div>
+    </div>
+
+    <!-- ==================== スマホ専用UI（Figmaデザイン準拠・4タブ構成） ==================== -->
+    <div id="mobilePreviewBackBar" class="m-preview-back-bar" style="display: none;">
+        <span>📱 スマホUIプレビュー表示中（390px）</span>
+        <button type="button" class="m-preview-exit-btn" onclick="toggleMobilePreviewMode(false)">💻 PC画面に戻す</button>
+    </div>
+
+    <div id="mobileApp" class="m-app" aria-label="スマホ用シミュレーター画面">
+        <!-- 共通ヘッダー -->
+        <header class="m-header">
+            <div class="m-header-left">
+                <p class="m-header-sub">JAL FOP &amp; Life Status</p>
+                <h1 id="mHeaderTitle" class="m-header-title">シミュレーター</h1>
+            </div>
+            <div class="m-header-right">
+                <div id="mYearPills" class="m-year-pills" role="tablist" aria-label="対象年選択">
+                    <!-- JSで年ピルを描画 -->
+                </div>
+                <button type="button" class="m-year-plus-btn" onclick="openMobileYearSheet()" aria-label="年の追加・クラウド設定">＋</button>
+            </div>
+        </header>
+
+        <!-- メインコンテンツ領域 -->
+        <main class="m-main">
+            <!-- 1. ホーム画面 -->
+            <section id="mScreenHome" class="m-screen active" data-screen="home">
+                <div class="m-metric-card">
+                    <p class="m-metric-label"><span id="mHomeYearLabel">2026</span>年 FOP</p>
+                    <div class="m-metric-value-row">
+                        <span id="mHomeTotalFop" class="m-metric-number">0</span>
+                        <span class="m-metric-unit">FOP</span>
+                    </div>
+                    <div class="m-progress-track">
+                        <div id="mHomeFopBar" class="m-progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="m-progress-captions">
+                        <span id="mHomeFopRemainText" class="m-caption-muted">サファイアまで あと 50,000 FOP</span>
+                        <span id="mHomeFopGoalText" class="m-caption-muted">目標 50,000</span>
+                    </div>
+                </div>
+
+                <div class="m-metric-card">
+                    <p class="m-metric-label">生涯 LSP（Life Status ポイント）</p>
+                    <div class="m-metric-value-row">
+                        <span id="mHomeTotalLsp" class="m-metric-number">0</span>
+                        <span class="m-metric-unit">LSP</span>
+                    </div>
+                    <div class="m-progress-track">
+                        <div id="mHomeLspBar" class="m-progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="m-progress-captions">
+                        <span id="mHomeLspRemainText" class="m-caption-accent">JGC入会まで あと 1,500 LSP</span>
+                        <span class="m-caption-muted">目標 1,500</span>
+                    </div>
+                </div>
+
+                <h2 class="m-section-heading">ステータスまでの目安</h2>
+
+                <div class="m-milestone-list">
+                    <div class="m-milestone-card">
+                        <div class="m-milestone-left">
+                            <p class="m-milestone-title">FOP → クリスタル</p>
+                            <p class="m-milestone-sub">30,000 FOP</p>
+                        </div>
+                        <p id="mGoalCrystal" class="m-milestone-remain">あと 30,000</p>
+                    </div>
+
+                    <div class="m-milestone-card">
+                        <div class="m-milestone-left">
+                            <p class="m-milestone-title">FOP → プレミア</p>
+                            <p class="m-milestone-sub">80,000 FOP</p>
+                        </div>
+                        <p id="mGoalPremier" class="m-milestone-remain">あと 80,000</p>
+                    </div>
+
+                    <div class="m-milestone-card">
+                        <div class="m-milestone-left">
+                            <p class="m-milestone-title">LSP → JALグローバルクラブ</p>
+                            <p class="m-milestone-sub">1,500 LSP</p>
+                        </div>
+                        <p id="mGoalJgc" class="m-milestone-remain m-text-red">あと 1,500</p>
+                    </div>
+                </div>
+
+                <button type="button" class="m-primary-pill-btn m-home-cta" onclick="switchMobileTab('add')">
+                    ＋ フライトを追加
+                </button>
+            </section>
+
+            <!-- 2. フライト・その他追加画面 -->
+            <section id="mScreenAdd" class="m-screen" data-screen="add">
+                <div class="m-segment-control" role="tablist" aria-label="入力種別">
+                    <button type="button" id="mModeFlightBtn" class="m-segment-btn active" onclick="switchMobileAddMode('flight')">フライト</button>
+                    <button type="button" id="mModeOtherBtn" class="m-segment-btn" onclick="switchMobileAddMode('other')">その他</button>
+                </div>
+
+                <!-- フライト入力フォーム -->
+                <div id="mAddFlightPane">
+                    <div class="m-search-box-wrap">
+                        <div class="m-search-box">
+                            <span class="m-search-icon" aria-hidden="true">🔍</span>
+                            <input type="text" id="mRouteSearch" class="m-search-input" placeholder="路線を検索（空港名・都市名）" autocomplete="off">
+                            <button type="button" id="mRouteSearchClear" class="m-search-clear" onclick="clearMobileRouteSearch()" style="display: none;" aria-label="検索をクリア">×</button>
+                        </div>
+                        <div id="mRouteSuggestList" class="m-route-suggest" style="display: none;"></div>
+                    </div>
+
+                    <div class="m-route-card">
+                        <div class="m-route-side m-route-dep" onclick="openMobileRouteSelect()">
+                            <span class="m-route-caption">出発</span>
+                            <span id="mDepName" class="m-route-city">東京（羽田）</span>
+                            <span id="mDepCode" class="m-route-code">HND</span>
+                        </div>
+                        <button type="button" class="m-route-swap-btn" onclick="swapMobileRouteDirection()" aria-label="出発地と到着地を入れ替え">⇄</button>
+                        <div class="m-route-side m-route-arr" onclick="openMobileRouteSelect()">
+                            <span class="m-route-caption">到着</span>
+                            <span id="mArrName" class="m-route-city">沖縄（那覇）</span>
+                            <span id="mArrCode" class="m-route-code">OKA</span>
+                        </div>
+                        <select id="mRouteSelectOverlay" class="m-route-native-select" aria-label="路線を選択"></select>
+                    </div>
+
+                    <!-- 手動マイル入力選択時の補助欄 -->
+                    <div id="mCustomRouteBox" class="m-custom-route-box" style="display: none;">
+                        <div class="m-two-col">
+                            <div class="m-field-card">
+                                <label for="mCustomBaseMiles" class="m-field-label">片道区間マイル</label>
+                                <input type="number" id="mCustomBaseMiles" class="m-field-input" value="984" min="1">
+                            </div>
+                            <div class="m-field-card">
+                                <label for="mCustomMultiplier" class="m-field-label">路線区分</label>
+                                <select id="mCustomMultiplier" class="m-field-select">
+                                    <option value="2" selected>国内線 (×2)</option>
+                                    <option value="1.5">アジア・オセアニア (×1.5)</option>
+                                    <option value="1">欧米・ハワイ等 (×1.0)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="m-two-col">
+                        <label class="m-field-card" for="mFlightDate">
+                            <span class="m-field-label">搭乗日</span>
+                            <span id="mFlightDateDisplay" class="m-field-value">2026/12/20</span>
+                            <input type="date" id="mFlightDate" class="m-hidden-picker">
+                        </label>
+
+                        <label class="m-field-card" for="mFareSelect">
+                            <span class="m-field-label">運賃</span>
+                            <span id="mFareDisplay" class="m-field-value">SPセイバー（75%）</span>
+                            <select id="mFareSelect" class="m-hidden-picker"></select>
+                        </label>
+                    </div>
+
+                    <div class="m-preview-card">
+                        <p class="m-preview-badge">プレビュー</p>
+                        <p id="mPreviewRouteTitle" class="m-preview-route">羽田 → 那覇</p>
+                        <div class="m-preview-grid">
+                            <div class="m-preview-pair">
+                                <span class="m-preview-k">区間基本マイル</span>
+                                <span id="mPreviewBaseMiles" class="m-preview-v">984</span>
+                            </div>
+                            <div class="m-preview-pair">
+                                <span class="m-preview-k">フライトマイル</span>
+                                <span id="mPreviewFlightMiles" class="m-preview-v">738</span>
+                            </div>
+                            <div class="m-preview-pair">
+                                <span class="m-preview-k">FOP</span>
+                                <span id="mPreviewFop" class="m-preview-v">1,476</span>
+                            </div>
+                            <div class="m-preview-pair">
+                                <span class="m-preview-k">LSP</span>
+                                <span id="mPreviewLsp" class="m-preview-v">5</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" id="mSubmitFlightBtn" class="m-primary-pill-btn m-add-cta" onclick="submitMobileFlight()">
+                        このフライトを追加
+                    </button>
+                    <button type="button" id="mCancelEditBtn" class="m-cancel-edit-btn" onclick="cancelMobileEdit()" style="display: none;">
+                        編集をキャンセル
+                    </button>
+                    <p id="mAddFootNote" class="m-add-footnote">追加すると履歴と年間合計に反映されます</p>
+                </div>
+
+                <!-- その他（搭乗以外のLSP・FOP）入力フォーム -->
+                <div id="mAddOtherPane" style="display: none;">
+                    <div class="m-other-card">
+                        <label for="mOtherPreset" class="m-field-label">サービス・ボーナス種別</label>
+                        <select id="mOtherPreset" class="m-other-select">
+                            <option value="jalcard_first_fop">JALカード 初回搭乗ボーナス（+5,000 FOP）</option>
+                            <option value="campaign_fop">キャンペーン・その他ボーナス FOP</option>
+                            <option value="jalpay_use">JAL Pay 決済（400マイル＝1 LSP）</option>
+                            <option value="jalmall">JAL Mall ショッピング（100マイル＝1 LSP）</option>
+                            <option value="wellness">JAL Wellness &amp; Travel（月1 LSP）</option>
+                            <option value="jalmobile">JALモバイル（月1 LSP）</option>
+                            <option value="jaldenki">JALでんき（月1 LSP）</option>
+                            <option value="jalpay_charge">JAL Pay JALカードチャージ（月1 LSP）</option>
+                            <option value="past_lsp">既存の保有済み Life Status ポイント</option>
+                            <option value="custom_other">自由入力（任意のFOP・LSP・マイル）</option>
+                        </select>
+                    </div>
+
+                    <div id="mOtherHelperMilesBox" class="m-other-card" style="display: none;">
+                        <label for="mOtherServiceMiles" id="mOtherHelperMilesLabel" class="m-field-label">獲得マイル数から自動換算</label>
+                        <input type="number" id="mOtherServiceMiles" class="m-other-input" value="2000" min="0" step="100">
+                    </div>
+
+                    <div id="mOtherHelperMonthsBox" class="m-other-card" style="display: none;">
+                        <label for="mOtherServiceMonths" class="m-field-label">対象年の利用月数（1ヶ月＝1 LSP）</label>
+                        <div class="m-QuickMonths-row">
+                            <input type="number" id="mOtherServiceMonths" class="m-other-input" value="12" min="1" max="120">
+                            <button type="button" class="m-chip-btn" onclick="setMobileOtherMonths(1)">1ヶ月</button>
+                            <button type="button" class="m-chip-btn" onclick="setMobileOtherMonths(6)">6ヶ月</button>
+                            <button type="button" class="m-chip-btn" onclick="setMobileOtherMonths(12)">12ヶ月</button>
+                        </div>
+                    </div>
+
+                    <div class="m-other-card">
+                        <label for="mOtherTitle" class="m-field-label">項目名・メモ</label>
+                        <input type="text" id="mOtherTitle" class="m-other-input" placeholder="例: JALカード 初回搭乗ボーナス">
+                    </div>
+
+                    <div class="m-two-col">
+                        <div class="m-field-card m-field-card-editable">
+                            <label for="mOtherFop" class="m-field-label">獲得 FOP</label>
+                            <input type="number" id="mOtherFop" class="m-field-input" value="5000" min="0" step="100">
+                        </div>
+                        <div class="m-field-card m-field-card-editable">
+                            <label for="mOtherLsp" class="m-field-label">獲得 LSP</label>
+                            <input type="number" id="mOtherLsp" class="m-field-input" value="0" min="0" step="1">
+                        </div>
+                    </div>
+
+                    <button type="button" id="mSubmitOtherBtn" class="m-primary-pill-btn m-add-cta" onclick="submitMobileOther()">
+                        このポイントを追加
+                    </button>
+                    <p class="m-add-footnote">
+                        ※JALカード月別マイルは下の「カード」タブから入力できます
+                    </p>
+                </div>
+            </section>
+
+            <!-- 3. フライト履歴画面 -->
+            <section id="mScreenHistory" class="m-screen" data-screen="history">
+                <div class="m-history-banner">
+                    <div class="m-history-banner-left">
+                        <p class="m-history-year-label"><span id="mHistoryYearLabel">2026</span>年 合計</p>
+                        <p id="mHistoryTotalFop" class="m-history-total-fop">0 FOP</p>
+                    </div>
+                    <p id="mHistoryTripCount" class="m-history-trip-count">0 回搭乗</p>
+                </div>
+
+                <div id="mHistoryList" class="m-history-list">
+                    <!-- JSで履歴カードを描画 -->
+                </div>
+
+                <button type="button" id="mClearHistoryBtn" class="m-clear-history-link" onclick="clearYearFlights()">
+                    この年の履歴をクリア
+                </button>
+            </section>
+
+            <!-- 4. JALカード画面 -->
+            <section id="mScreenCard" class="m-screen" data-screen="card">
+                <h2 class="m-section-heading m-card-heading"><span id="mCardYearLabel">2026</span>年 月別マイル</h2>
+
+                <div id="mCardMonthGrid" class="m-month-grid">
+                    <!-- 1月〜12月の3×4カードがJSで生成されます -->
+                </div>
+
+                <div class="m-card-annual-box">
+                    <div class="m-card-annual-left">
+                        <p class="m-card-annual-label">年間合計マイル</p>
+                        <div class="m-card-annual-miles-row">
+                            <span id="mCardAnnualMiles" class="m-card-annual-miles">0</span>
+                            <span class="m-card-annual-unit">マイル</span>
+                        </div>
+                    </div>
+                    <div class="m-card-annual-right">
+                        <p class="m-card-annual-lsp-label">年間 LSP</p>
+                        <p id="mCardAnnualLsp" class="m-card-annual-lsp">0 LSP</p>
+                    </div>
+                </div>
+
+                <div class="m-card-info-box">
+                    <p class="m-card-info-title">カード利用のマイルも LSP に加算されます</p>
+                    <p id="mCardInfoDesc" class="m-card-info-desc">
+                        ショッピングマイルは 2,000マイル = 5 LSP で換算。月ごと・前年からの端数マイルは自動で翌月・翌年へ繰り越されます。
+                    </p>
+                </div>
+
+                <button type="button" class="m-clear-history-link" onclick="toggleMobileSpendSheet(true)">
+                    決済額からマイルを換算する
+                </button>
+            </section>
+        </main>
+
+        <!-- 下部ナビゲーションバー -->
+        <nav class="m-bottom-nav" aria-label="メインナビゲーション">
+            <button type="button" class="m-nav-item active" data-tab="home" onclick="switchMobileTab('home')">
+                <span class="m-nav-indicator"></span>
+                <span class="m-nav-label">ホーム</span>
+            </button>
+            <button type="button" class="m-nav-item" data-tab="add" onclick="switchMobileTab('add')">
+                <span class="m-nav-indicator"></span>
+                <span class="m-nav-label">追加</span>
+            </button>
+            <button type="button" class="m-nav-item" data-tab="history" onclick="switchMobileTab('history')">
+                <span class="m-nav-indicator"></span>
+                <span class="m-nav-label">履歴</span>
+            </button>
+            <button type="button" class="m-nav-item" data-tab="card" onclick="switchMobileTab('card')">
+                <span class="m-nav-indicator"></span>
+                <span class="m-nav-label">カード</span>
+            </button>
+        </nav>
+
+        <!-- ボトムシート1：年管理 ＆ クラウド同期・バックアップ -->
+        <div id="mYearSheetBackdrop" class="m-sheet-backdrop" style="display: none;" onclick="closeMobileYearSheet(event)">
+            <div class="m-sheet" onclick="event.stopPropagation()">
+                <div class="m-sheet-handle"></div>
+                <div class="m-sheet-header">
+                    <h3 class="m-sheet-title">対象年の管理・クラウド同期</h3>
+                    <button type="button" class="m-sheet-close" onclick="closeMobileYearSheet()">×</button>
+                </div>
+
+                <div class="m-sheet-section">
+                    <label for="mNewYearInput" class="m-field-label">新しい年を追加</label>
+                    <div class="m-sheet-inline-row">
+                        <input type="number" id="mNewYearInput" class="m-other-input" min="2000" max="2100" placeholder="2028">
+                        <button type="button" class="m-sheet-primary-btn" onclick="addMobileYear()">＋ 追加</button>
+                    </div>
+                    <button type="button" id="mDeleteActiveYearBtn" class="m-sheet-danger-link" onclick="deleteMobileActiveYear()">
+                        選択中の年タブを削除
+                    </button>
+                </div>
+
+                <div class="m-sheet-section m-sheet-cloud">
+                    <p id="mCloudStatusLabel" class="m-cloud-status">💾 自動保存ON（ブラウザ内保存）</p>
+                    <div id="mCloudSignedOutActions" class="m-sheet-btn-group">
+                        <button type="button" class="m-sheet-google-btn" onclick="loginWithGoogle()">G Googleでログイン（同期）</button>
+                        <button type="button" class="m-sheet-sub-btn" onclick="toggleMobileEmailAuth()">✉️ メールでログイン / 登録</button>
+                    </div>
+                    <div id="mMobileEmailBox" class="m-mobile-email-box" style="display: none;">
+                        <input type="email" id="mAuthEmail" class="m-other-input" placeholder="メールアドレス">
+                        <input type="password" id="mAuthPassword" class="m-other-input" placeholder="パスワード（6文字以上）">
+                        <div class="m-sheet-inline-row">
+                            <button type="button" class="m-sheet-primary-btn" onclick="mobileLoginWithEmail()">ログイン</button>
+                            <button type="button" class="m-sheet-sub-btn" onclick="mobileRegisterWithEmail()">新規登録</button>
+                        </div>
+                    </div>
+                    <div id="mCloudSignedInActions" class="m-sheet-btn-group" style="display: none;">
+                        <button type="button" class="m-sheet-sub-btn" onclick="logoutFirebase()">ログアウト</button>
+                    </div>
+                    <p id="mMobileAuthError" class="m-mobile-auth-error" style="display: none;"></p>
+                    <div class="m-sheet-inline-row" style="margin-top: 10px;">
+                        <button type="button" class="m-sheet-sub-btn" onclick="exportBackupJson()">📥 JSON保存</button>
+                        <button type="button" class="m-sheet-sub-btn" onclick="triggerImportJson()">📤 JSON読込</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ボトムシート2：履歴アイテムの編集・削除（「タップで編集」対応） -->
+        <div id="mHistoryActionBackdrop" class="m-sheet-backdrop" style="display: none;" onclick="closeMobileHistorySheet(event)">
+            <div class="m-sheet" onclick="event.stopPropagation()">
+                <div class="m-sheet-handle"></div>
+                <div class="m-sheet-header">
+                    <h3 id="mEditSheetTitle" class="m-sheet-title">履歴の編集</h3>
+                    <button type="button" class="m-sheet-close" onclick="closeMobileHistorySheet()">×</button>
+                </div>
+                <p id="mEditSheetSummary" class="m-sheet-desc"></p>
+                <div class="m-sheet-btn-stack">
+                    <button type="button" id="mEditSheetModifyBtn" class="m-primary-pill-btn" onclick="startEditMobileHistoryItem()">
+                        内容を編集する
+                    </button>
+                    <button type="button" class="m-sheet-delete-btn" onclick="deleteMobileHistoryItem()">
+                        この履歴を削除する
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ボトムシート3：JALカード決済額 → 月別マイル変換 -->
+        <div id="mSpendSheetBackdrop" class="m-sheet-backdrop" style="display: none;" onclick="toggleMobileSpendSheet(false)">
+            <div class="m-sheet" onclick="event.stopPropagation()">
+                <div class="m-sheet-handle"></div>
+                <div class="m-sheet-header">
+                    <h3 class="m-sheet-title">決済額から獲得マイルに換算</h3>
+                    <button type="button" class="m-sheet-close" onclick="toggleMobileSpendSheet(false)">×</button>
+                </div>
+                <div class="m-sheet-section">
+                    <label for="mCardPremiumMode" class="m-field-label">ショッピングマイル・プレミアム</label>
+                    <select id="mCardPremiumMode" class="m-other-select" onchange="updateMobileSpendPreview()">
+                        <option value="premium" selected>加入（特約店 100円=2m / 通常 100円=1m）</option>
+                        <option value="normal">未加入（特約店 200円=2m / 通常 200円=1m）</option>
+                    </select>
+                    <div class="m-two-col" style="margin-top: 10px;">
+                        <div class="m-field-card m-field-card-editable">
+                            <label for="mPartnerSpend" class="m-field-label">特約店（万円）</label>
+                            <input type="number" id="mPartnerSpend" class="m-field-input" placeholder="例: 3" min="0" step="0.5" oninput="updateMobileSpendPreview()">
+                        </div>
+                        <div class="m-field-card m-field-card-editable">
+                            <label for="mRegularSpend" class="m-field-label">それ以外（万円）</label>
+                            <input type="number" id="mRegularSpend" class="m-field-input" placeholder="例: 8" min="0" step="0.5" oninput="updateMobileSpendPreview()">
+                        </div>
+                    </div>
+                    <p class="m-spend-preview-line">換算マイル：<strong id="mConvertedMilesText">0</strong> マイル</p>
+                    <div class="m-sheet-inline-row">
+                        <select id="mTargetMonth" class="m-other-select">
+                            <option value="0">1月に反映</option>
+                            <option value="1">2月に反映</option>
+                            <option value="2">3月に反映</option>
+                            <option value="3">4月に反映</option>
+                            <option value="4">5月に反映</option>
+                            <option value="5">6月に反映</option>
+                            <option value="6">7月に反映</option>
+                            <option value="7">8月に反映</option>
+                            <option value="8">9月に反映</option>
+                            <option value="9">10月に反映</option>
+                            <option value="10">11月に反映</option>
+                            <option value="11">12月に反映</option>
+                            <option value="all">1〜12月すべてに一括セット</option>
+                        </select>
+                        <button type="button" class="m-sheet-primary-btn" onclick="applyMobileSpendMiles()">反映</button>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
