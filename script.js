@@ -75,12 +75,11 @@ let appState = {
 
 // 初期化
 document.addEventListener('DOMContentLoaded', () => {
-    // 127.0.0.1 で開かれた場合、Firebase Auth で標準許可されている localhost へ自動切り替え
+    // 127.0.0.1 で開かれた場合、Firebase Auth で標準許可されている localhost へ即座に切り替え
     if (window.location.hostname === '127.0.0.1') {
-        const localhostUrl = window.location.href.replace('127.0.0.1', 'localhost');
-        fetch(localhostUrl, { method: 'HEAD', mode: 'no-cors' })
-            .then(() => window.location.replace(localhostUrl))
-            .catch(() => {});
+        const localhostUrl = window.location.href.replace('//127.0.0.1', '//localhost');
+        window.location.replace(localhostUrl);
+        return;
     }
 
     loadState();
@@ -740,26 +739,97 @@ function toggleEmailAuthForm() {
     clearAuthError();
 }
 
-function showAuthError(msg) {
+function showAuthError(msg, errorCode = '') {
     const el = document.getElementById('authErrorMsg');
     el.textContent = msg;
     el.style.display = 'block';
+
     const mEl = document.getElementById('mMobileAuthError');
     if (mEl) {
         mEl.textContent = msg;
         mEl.style.display = 'block';
     }
+
+    const mHomeBox = document.getElementById('mHomeAuthErrorBox');
+    const mHomeText = document.getElementById('mHomeAuthErrorText');
+    if (mHomeBox && mHomeText) {
+        mHomeText.textContent = msg;
+        mHomeBox.style.display = 'block';
+    }
+
+    renderDomainFixButtons(errorCode === 'auth/unauthorized-domain');
 }
 
 function clearAuthError() {
     const el = document.getElementById('authErrorMsg');
     el.textContent = '';
     el.style.display = 'none';
+
     const mEl = document.getElementById('mMobileAuthError');
     if (mEl) {
         mEl.textContent = '';
         mEl.style.display = 'none';
     }
+
+    const mHomeBox = document.getElementById('mHomeAuthErrorBox');
+    const mHomeText = document.getElementById('mHomeAuthErrorText');
+    if (mHomeBox && mHomeText) {
+        mHomeText.textContent = '';
+        mHomeBox.style.display = 'none';
+    }
+
+    renderDomainFixButtons(false);
+}
+
+function renderDomainFixButtons(show) {
+    const containers = [
+        document.getElementById('mHomeAuthFixActions'),
+        document.getElementById('mSheetAuthFixActions')
+    ].filter(Boolean);
+
+    if (!show) {
+        containers.forEach(c => {
+            c.style.display = 'none';
+            c.innerHTML = '';
+        });
+        return;
+    }
+
+    const host = window.location.hostname || '';
+    const isLoopbackIp = host === '127.0.0.1';
+    const primaryHref = isLoopbackIp
+        ? window.location.href.replace('//127.0.0.1', '//localhost')
+        : 'https://jgc-simulator.web.app';
+    const primaryLabel = isLoopbackIp
+        ? 'localhost で開き直す（ログイン可能）'
+        : '公式URL（jgc-simulator.web.app）を開く';
+
+    containers.forEach(c => {
+        c.innerHTML = '';
+
+        const openLink = document.createElement('a');
+        openLink.href = primaryHref;
+        openLink.className = 'm-auth-fix-primary';
+        openLink.textContent = primaryLabel;
+        c.appendChild(openLink);
+
+        if (host) {
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'm-auth-fix-secondary';
+            copyBtn.textContent = `「${host}」をコピー`;
+            copyBtn.addEventListener('click', () => {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(host).then(() => {
+                        copyBtn.textContent = '✓ コピーしました';
+                    });
+                }
+            });
+            c.appendChild(copyBtn);
+        }
+
+        c.style.display = 'flex';
+    });
 }
 
 function translateFirebaseError(err) {
@@ -796,7 +866,17 @@ async function loginWithGoogle() {
         const provider = new firebaseCtx.authMod.GoogleAuthProvider();
         await firebaseCtx.authMod.signInWithPopup(firebaseCtx.auth, provider);
     } catch (err) {
-        showAuthError(translateFirebaseError(err));
+        if (err && err.code === 'auth/popup-blocked') {
+            try {
+                const provider = new firebaseCtx.authMod.GoogleAuthProvider();
+                await firebaseCtx.authMod.signInWithRedirect(firebaseCtx.auth, provider);
+                return;
+            } catch (redirErr) {
+                showAuthError(translateFirebaseError(redirErr), redirErr && redirErr.code);
+                return;
+            }
+        }
+        showAuthError(translateFirebaseError(err), err && err.code);
     }
 }
 
@@ -2402,25 +2482,40 @@ function syncMobileAuthUI() {
     const statusEl = document.getElementById('mCloudStatusLabel');
     const signedOutEl = document.getElementById('mCloudSignedOutActions');
     const signedInEl = document.getElementById('mCloudSignedInActions');
-    if (!statusEl || !signedOutEl || !signedInEl) return;
+
+    const homeCard = document.getElementById('mHomeAuthCard');
+    const homeSignedOut = document.getElementById('mHomeSignedOutRow');
+    const homeSignedIn = document.getElementById('mHomeSignedInRow');
+    const homeEmail = document.getElementById('mHomeUserEmail');
 
     if (!firebaseCtx) {
-        statusEl.textContent = '💾 自動保存ON（ブラウザ内保存）';
-        signedOutEl.style.display = 'none';
-        signedInEl.style.display = 'none';
+        if (statusEl) statusEl.textContent = '💾 自動保存ON（ブラウザ内保存）';
+        if (signedOutEl) signedOutEl.style.display = 'none';
+        if (signedInEl) signedInEl.style.display = 'none';
+        if (homeCard) homeCard.style.display = 'none';
         return;
     }
 
+    if (homeCard) homeCard.style.display = 'block';
+
     if (currentUser) {
         const emailText = currentUser.email || currentUser.displayName || 'ログイン済み';
-        statusEl.textContent = `☁️ クラウド同期ON：${emailText}`;
-        signedOutEl.style.display = 'none';
-        signedInEl.style.display = 'flex';
-        document.getElementById('mMobileEmailBox').style.display = 'none';
+        if (statusEl) statusEl.textContent = `☁️ クラウド同期ON：${emailText}`;
+        if (signedOutEl) signedOutEl.style.display = 'none';
+        if (signedInEl) signedInEl.style.display = 'flex';
+        const emailBox = document.getElementById('mMobileEmailBox');
+        if (emailBox) emailBox.style.display = 'none';
+
+        if (homeSignedOut) homeSignedOut.style.display = 'none';
+        if (homeSignedIn) homeSignedIn.style.display = 'flex';
+        if (homeEmail) homeEmail.textContent = emailText;
     } else {
-        statusEl.textContent = '🔒 未ログイン（ログインでスマホ・PC間を自動同期）';
-        signedOutEl.style.display = 'flex';
-        signedInEl.style.display = 'none';
+        if (statusEl) statusEl.textContent = '🔒 未ログイン（ログインでスマホ・PC間を自動同期）';
+        if (signedOutEl) signedOutEl.style.display = 'flex';
+        if (signedInEl) signedInEl.style.display = 'none';
+
+        if (homeSignedOut) homeSignedOut.style.display = 'flex';
+        if (homeSignedIn) homeSignedIn.style.display = 'none';
     }
 }
 

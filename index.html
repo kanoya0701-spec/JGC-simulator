@@ -503,6 +503,32 @@
         <main class="m-main">
             <!-- 1. ホーム画面 -->
             <section id="mScreenHome" class="m-screen active" data-screen="home">
+                <!-- スマホ用 Googleログイン・クラウド同期カード -->
+                <div id="mHomeAuthCard" class="m-auth-card">
+                    <div id="mHomeSignedOutRow" class="m-auth-card-row">
+                        <div class="m-auth-card-info">
+                            <p class="m-auth-card-title">☁️ クラウド同期（未ログイン）</p>
+                            <p class="m-auth-card-sub">PC・スマホ間でデータを自動同期</p>
+                        </div>
+                        <button type="button" class="m-home-google-btn" onclick="loginWithGoogle()">
+                            G Googleでログイン
+                        </button>
+                    </div>
+                    <div id="mHomeSignedInRow" class="m-auth-card-row" style="display: none;">
+                        <div class="m-auth-card-info">
+                            <p class="m-auth-card-title m-synced-text">☁️ クラウド同期ON</p>
+                            <p id="mHomeUserEmail" class="m-auth-card-sub"></p>
+                        </div>
+                        <button type="button" class="m-home-manage-btn" onclick="openMobileYearSheet()">
+                            設定・保存
+                        </button>
+                    </div>
+                    <div id="mHomeAuthErrorBox" class="m-home-auth-error" style="display: none;">
+                        <p id="mHomeAuthErrorText" class="m-home-auth-error-text"></p>
+                        <div id="mHomeAuthFixActions" class="m-auth-fix-actions" style="display: none;"></div>
+                    </div>
+                </div>
+
                 <div class="m-metric-card">
                     <p class="m-metric-label"><span id="mHomeYearLabel">2026</span>年 FOP</p>
                     <div class="m-metric-value-row">
@@ -833,6 +859,7 @@
                         <button type="button" class="m-sheet-sub-btn" onclick="logoutFirebase()">ログアウト</button>
                     </div>
                     <p id="mMobileAuthError" class="m-mobile-auth-error" style="display: none;"></p>
+                    <div id="mSheetAuthFixActions" class="m-auth-fix-actions" style="display: none;"></div>
                     <div class="m-sheet-inline-row" style="margin-top: 10px;">
                         <button type="button" class="m-sheet-sub-btn" onclick="exportBackupJson()">📥 JSON保存</button>
                         <button type="button" class="m-sheet-sub-btn" onclick="triggerImportJson()">📤 JSON読込</button>

@@ -1200,6 +1200,129 @@ body.force-mobile-preview .m-main {
 }
 
 /* 1. ホーム画面カード */
+.m-auth-card {
+    background-color: #ffffff;
+    border-radius: 14px;
+    padding: 11px 14px;
+    margin-bottom: 14px;
+    box-sizing: border-box;
+}
+
+.m-auth-card-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.m-auth-card-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.m-auth-card-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #212129;
+    margin: 0 0 2px;
+}
+
+.m-auth-card-title.m-synced-text {
+    color: #0b1f4b;
+}
+
+.m-auth-card-sub {
+    font-size: 11px;
+    font-weight: 400;
+    color: #6b7380;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.m-home-google-btn {
+    background-color: #0b1f4b;
+    color: #ffffff;
+    border: none;
+    border-radius: 18px;
+    padding: 8px 13px;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.m-home-google-btn:active {
+    opacity: 0.88;
+}
+
+.m-home-manage-btn {
+    background-color: #f5f6f8;
+    color: #212129;
+    border: 1px solid #e5e7eb;
+    border-radius: 16px;
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.m-home-auth-error {
+    background-color: #fdeff0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-top: 10px;
+}
+
+.m-home-auth-error-text {
+    font-size: 11px;
+    line-height: 1.5;
+    color: #e60012;
+    margin: 0;
+    word-break: break-word;
+}
+
+.m-auth-fix-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.m-auth-fix-primary {
+    background-color: #e60012;
+    color: #ffffff;
+    border: none;
+    border-radius: 14px;
+    padding: 7px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: inherit;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.m-auth-fix-secondary {
+    background-color: #ffffff;
+    color: #212129;
+    border: 1px solid #d1d5db;
+    border-radius: 14px;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+}
+
 .m-metric-card {
     background-color: #ffffff;
     border-radius: 16px;
